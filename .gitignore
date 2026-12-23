@@ -1,0 +1,8 @@
+# build output
+plugin/target/
+plugin/*.nro
+dist/
+*.exe
+__pycache__/
+# the maker's local settings
+mod/Custom Quest Maker settings.json

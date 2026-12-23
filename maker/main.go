@@ -1,0 +1,90 @@
+package main
+
+// Custom Quest Maker: makes quests for the Custom Quest tab (the custom_quests plugin of this mod folder).
+// Run from <MHGURecomp>/mods/Custom Quest/. -mod <folder> uses another mod folder, -build <spec.json> writes one quest
+// without the window (prints its ID and notes), -print-url serves without opening a browser.
+
+import (
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+)
+
+func main() {
+	modFlag := flag.String("mod", "", "the Custom Quest mod folder (default: the program's folder)")
+	buildFlag := flag.String("build", "", "write the quest described by this JSON file, then exit")
+	printURL := flag.Bool("print-url", false, "print the window's address instead of opening it")
+	flag.Parse()
+	mod := *modFlag
+	if mod == "" {
+		exe, err := os.Executable()
+		if err != nil {
+			fatal(err.Error())
+		}
+		if p, err := filepath.EvalSymlinks(exe); err == nil {
+			exe = p
+		}
+		mod = filepath.Dir(exe)
+	}
+	mod, _ = filepath.Abs(mod)
+	in, err := findInstall(mod)
+	if err != nil {
+		fatal(err.Error())
+	}
+	ix := buildIndex(in)
+	if len(ix.Quests) == 0 {
+		fatal("no quest archive could be read in " + filepath.Join(in.GameDir, "loc", "arc", "quest"))
+	}
+	names := loadNames(in)
+	if len(names.Monster["eng"]) == 0 || len(names.QMsg["eng"]) == 0 {
+		fatal("the monster and map names could not be read from " + in.residentLang["eng"])
+	}
+	cat := buildCatalog(ix, names)
+	mk := &Maker{in: in, ix: ix, names: names, cat: cat}
+	moved, merr := mk.migrate()
+	fixed, ferr := mk.fixRewards()
+	if merr == nil {
+		merr = ferr
+	}
+	if *buildFlag != "" {
+		b, err := os.ReadFile(*buildFlag)
+		if err != nil {
+			fatal(err.Error())
+		}
+		var s Spec
+		if err := json.Unmarshal(b, &s); err != nil {
+			fatal(err.Error())
+		}
+		r, err := mk.save(&s)
+		if err != nil {
+			fatal(err.Error())
+		}
+		for _, mv := range moved {
+			fmt.Println("moved:", mv)
+		}
+		for _, f := range fixed {
+			fmt.Println("reward fixed:", f)
+		}
+		fmt.Println(r.id)
+		for _, n := range append(r.notes, textWarnings(&s)...) {
+			fmt.Println("note:", n)
+		}
+		return
+	}
+	app := &App{in: in, ix: ix, names: names, cat: cat, mk: mk, token: newToken(), moved: moved, fixed: fixed}
+	if merr != nil {
+		app.moveErr = merr.Error()
+	}
+	err = app.serve(func(url string) {
+		if *printURL {
+			fmt.Println(url)
+			return
+		}
+		openWindow(url)
+	})
+	if err != nil {
+		fatal(err.Error())
+	}
+}
