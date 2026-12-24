@@ -1,7 +1,8 @@
 # History
 
 Every build tested in game, what was found, why, and what changed. Builds 1-15 and tests 16-23 were all made and
-tested on 23 December 2026, by the author with a friend for the online tests.
+tested on 23 December 2026, the 1.5 tests (section 11) on the 24th, by the author with a friend for the online
+tests.
 
 ## 0. The goals
 
@@ -181,3 +182,59 @@ All good.
 Test 23's files, published as MHGU Custom Quest Generator under the MIT license: the README names the project and
 its license, `LICENSE.txt` and `THIRD_PARTY_NOTICES.txt` were added, and the maker was rebuilt from the published
 source after comment-only edits (`README.md`).
+
+## 11. Custom Quest 1.5 (maker tests 1-16, plugin builds 21-30)
+
+The requests after 1.4, in the order they came, and what each test found.
+
+1. **Arena quests** (plugin 21). An ID with a 2 in its ten-thousands digit is a challenge quest to the game: the
+   hunters take one of 5 fixed loadouts. Ours became 1020100-1020199 and the plugin gives the game their loadouts
+   (`Plugin.md` 12). The first test: the list, the loadout choice, the gear and the rewards worked, but no grade at
+   the end: the game grades only the 60 quests of its own Arena list. Plugin 22 writes the time, grade and points for
+   ours.
+2. **A loadout editor** (tests 2-4). First the game's own Arena loadouts were offered, then the loadouts were made
+   from scratch with the game's gear tables. The talisman part follows the game's talisman maker (main `0x14bba8`:
+   its skill tables, slot table and name rule), so only a talisman the game could give is accepted; 21 of the game's
+   own 55 Arena talismans are not, and are corrected with the least change. In test 3 the Arena monsters were as weak
+   as in the game's Arena quests, whose rows the maker had taken (the user's log: HP row 25 where a normal 7-star
+   quest has 49): an Arena quest is now balanced as any other.
+3. **Capture, sizes, more monsters** (tests 5, 6). A Capture objective with capture supplies in the box. Sizes:
+   a size other than 100 % is exact (the size table off), at 100 % random as in the game. Gogmazios, Dalamadur, Shah
+   Dalamadur and Dah'ren Mohran from DE were added; test 8 took the last three out again at the author's choice.
+4. **Hunt-A-Thon, Surprise, row limits** (test 7, plugin 23). A Hunt-A-Thon in the game's own format. Surprise
+   quests: online, the others see the ? icon of the game's secret quests. HP and attack rows past the game's table
+   take its first or last row.
+5. **Musou** (tests 8, 9): EX with every monster's HP and attack rows at 140 and gold crown sizes, kept in the
+   quest's `.cqid`. Every number past its range takes the range's end. The Arena pouch offers only items the game
+   lets a hunter carry.
+6. **A Surprise Arena quest failed to start online** ("Quest initiation failed. The quest data may be incorrect or
+   out of date."). The host's departure builds the quest from its own broadcast image and compares it with the
+   quest's data, icons included: the hidden image's ? icons didn't match. Plugin 24 leaves the icons out of that
+   comparison for our Surprise quests.
+7. **The others still saw "Hunt an Arzuros"** (plugin 24). The quest's data message carries its 7 texts, which the
+   others' games show. Maker test 10 writes the hidden texts as loose files and plugin 25 puts them in the message.
+   The author: all good.
+8. **Monster options** (plugins 26-29, tests 11-14). Plesioth always swimming and Bloodbath Diablos in its last,
+   all-red stage from the start, then Always Enraged for every monster. Plugin 27 read the options when a monster
+   spawned and saw none (the user's log): plugin 28 reads them from the running quest's data, by the monster's ID, and
+   puts Bloodbath in its last stage itself if the game didn't. Hyper could not go with them, because the game loads
+   a Hyper monster's files only for byte 3 = 1: plugin 29 and test 14 keep the options in a field of their own
+   (`Quest_Files.md` 3). The author: Always Enraged works; Always Swimming was taken out in test 16.
+9. **Ahtal-Ka** (test 13). It didn't work, on its own map either: it needs Ahtal-Neset, which the game's Ahtal-Ka
+   quests have as their second boss. The maker adds it, and Ahtal-Ka then works on any map (the author's test).
+10. **Start areas** (test 15): the area where each monster starts, by the game's area numbers (`Maker.md` 12).
+11. **Ahtal-Ka in Hunt all large monsters** (test 16). At most 4 monsters of the user's and one Ahtal-Ka, as asked;
+    and since Ahtal-Neset never falls, the game's hunt-all objective would never end and no spawn group could come
+    after it. Ahtal-Ka and Ahtal-Neset now come last, together, with a second objective that ends the quest when
+    Ahtal-Ka falls. The Ahtal-Ka icon Map Assist showed was the game's own Ahtal-Neset icon (the game's target box
+    showed the same one): not the quest's, and Map Assist was left as it is.
+
+DE's own maps (Battlequarters, Heaven's Mount, Speartip Crag) were asked about: DE swaps them in only for its own
+quest IDs, and only DE has their per-map data, so they aren't offered.
+
+## 12. Custom Quest 1.5
+
+Plugin build 30 and maker test 16, with "Usual" taken out of the start area list (the usual area is shown selected)
+and the version lines set to 1.5: plugin build 31, maker 1.5, built from the published source. The release holds no
+quests, at the author's request, so that copying it over 1.4 keeps everyone's own; the 18 EX hunts stay in the
+repository (`mod/romfs`).

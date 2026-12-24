@@ -21,7 +21,7 @@ import (
 //go:embed ui.html
 var uiHTML string
 
-const version = "1.4"
+const version = "1.5"
 
 type App struct {
 	in      *Install
@@ -47,13 +47,14 @@ type QuestItem struct {
 	Objective string `json:"objective"`
 	Monsters  []int  `json:"monsters"`
 	Stage     int    `json:"stage"`
+	Arena     bool   `json:"arena"`
 }
 
 func (a *App) mine() []QuestItem {
 	out := []QuestItem{}
 	for _, id := range sortedKeys(a.ix.Mine) {
 		r := a.ix.Mine[id]
-		it := QuestItem{ID: id, Star: r.QD.Star(), Objective: objectiveOf(r.QD), Stage: r.QD.Stage()}
+		it := QuestItem{ID: id, Star: a.mk.shownStar(id, r.QD), Objective: objectiveOf(r.QD), Stage: r.QD.Stage(), Arena: arenaID(id)}
 		for _, b := range r.QD.Bosses() {
 			it.Monsters = append(it.Monsters, b.Em)
 		}
@@ -99,10 +100,17 @@ func (a *App) init() map[string]any {
 			de = a.in.DEDir
 		}
 	}
+	arenaErr, gearErr := "", ""
+	if a.mk.arenaErr != nil {
+		arenaErr = a.mk.arenaErr.Error()
+	}
+	if a.mk.gearErr != nil {
+		gearErr = "The loadout editor needs the game's gear tables: " + a.mk.gearErr.Error()
+	}
 	return map[string]any{"monsters": mons, "stages": a.cat.Stages, "requirements": req, "quests": a.mine(),
 		"spawn": spawnSplits(), "nando": nando, "game": a.in.GameDir, "de": de, "out": a.in.OutDir,
 		"gameQuests": len(a.ix.Quests), "version": version, "moved": a.moved, "moveError": a.moveErr,
-		"fixed": a.fixed}
+		"fixed": a.fixed, "arenaStages": a.mk.arenaStages(), "arenaError": arenaErr, "gearError": gearErr}
 }
 
 func (a *App) writeJSON(w http.ResponseWriter, v any) {
@@ -139,6 +147,13 @@ func (a *App) handler() http.Handler {
 		})
 	}
 	api("/api/init", func(w http.ResponseWriter, r *http.Request) { a.writeJSON(w, a.init()) })
+	api("/api/gear", func(w http.ResponseWriter, r *http.Request) {
+		if a.mk.gear == nil {
+			a.fail(w, a.mk.gearErr)
+			return
+		}
+		a.writeJSON(w, a.mk.gear)
+	})
 	api("/api/events", func(w http.ResponseWriter, r *http.Request) {
 		fl, ok := w.(http.Flusher)
 		if !ok {

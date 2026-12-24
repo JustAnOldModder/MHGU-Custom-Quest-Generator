@@ -43,6 +43,10 @@ func main() {
 	}
 	cat := buildCatalog(ix, names)
 	mk := &Maker{in: in, ix: ix, names: names, cat: cat}
+	if mk.arenaTpl = arenaTemplates(ix); len(mk.arenaTpl) == 0 {
+		mk.arenaErr = errNoArena
+	}
+	mk.gear, mk.gearErr = loadGear(in)
 	moved, merr := mk.migrate()
 	fixed, ferr := mk.fixRewards()
 	if merr == nil {

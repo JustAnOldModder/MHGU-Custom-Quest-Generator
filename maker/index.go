@@ -162,12 +162,19 @@ func (ix *Index) rescanMine(in *Install) {
 	ix.mu.Unlock()
 }
 
-// our IDs (the plugin's ranges): 1090000..1090199 Low / High Rank; 1080000.., 1070000.., 1060000.. G Rank
-// Our quest IDs, by slot: 0..199 Low and High Rank, 200..699 G Rank. Quests are event quests to the game (so it
-// sends them to the other players online): hunter event IDs 10D 0 0|1 NN with D 6..9 (1 1xxxxx would be a Prowler
-// quest, 10 2xxxx a challenge quest). Earlier versions used Hub IDs (10800 + s, 11500 + s - 200) and test 21 used
-// 1190000 + s - 200 (Prowler-only): the maker moves those to their slot's event ID.
+// our IDs (the plugin's ranges): 1090000..1090199 Low / High Rank; 1080000.., 1070000.., 1060000.. G Rank;
+// 1020100..1020199 Arena quests.
+// Our quest IDs, by slot: 0..199 Low and High Rank, 200..699 G Rank, 700..799 Arena quests (any rank). Quests are
+// event quests to the game (so it sends them to the other players online): hunter event IDs 10D 0 0|1 NN with D 6..9
+// (1 1xxxxx would be a Prowler quest), and 10 2 01 NN for Arena quests (10 2xxxx: a challenge quest, with fixed
+// loadouts). Earlier versions used Hub IDs (10800 + s, 11500 + s - 200) and test 21 used 1190000 + s - 200
+// (Prowler-only): the maker moves those to their slot's event ID.
+const arenaSlot = 700
+
 func eventIDOf(s int) int {
+	if s >= arenaSlot {
+		return 1020100 + s - arenaSlot
+	}
 	if s < 200 {
 		return 1090000 + s
 	}
@@ -186,6 +193,8 @@ func slotOf(id int) (slot int, current, ok bool) {
 		return 400 + id - 1070000, true, true
 	case id >= 1060000 && id <= 1060099:
 		return 600 + id - 1060000, true, true
+	case id >= 1020100 && id <= 1020199:
+		return arenaSlot + id - 1020100, true, true
 	case id >= 10800 && id <= 10999:
 		return id - 10800, false, true
 	case id >= 11500 && id <= 11999:
@@ -199,7 +208,30 @@ func slotOf(id int) (slot int, current, ok bool) {
 func ourID(id int) bool { _, _, ok := slotOf(id); return ok }
 
 // a G Rank ID
-func gID(id int) bool { s, _, ok := slotOf(id); return ok && s >= 200 }
+func gID(id int) bool { s, _, ok := slotOf(id); return ok && s >= 200 && s < arenaSlot }
+
+// an Arena quest's ID
+func arenaID(id int) bool { s, _, ok := slotOf(id); return ok && s >= arenaSlot }
+
+// the ID range a quest belongs in (0 Low / High Rank, 1 G Rank, 2 Arena), by slot and by spec
+func rangeOfSlot(s int) int {
+	switch {
+	case s >= arenaSlot:
+		return 2
+	case s >= 200:
+		return 1
+	}
+	return 0
+}
+func rangeOfSpec(s *Spec) int {
+	switch {
+	case s.Arena != 0:
+		return 2
+	case s.Star >= 11:
+		return 1
+	}
+	return 0
+}
 
 // an event-range ID
 func eventID(id int) bool { return id >= 1000000 }

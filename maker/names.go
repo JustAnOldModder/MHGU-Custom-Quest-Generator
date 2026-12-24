@@ -18,6 +18,7 @@ type Names struct {
 	QMsg    map[string][]string // lang -> questMessage entries
 	DE      map[int]*DEMonster  // DE em_id -> monster
 	Nando   [][8]float32        // em_nando_tbl: per stat row, HP / attack / ... multipliers
+	Sizes   map[int][6]float32  // em_size_scale_data by registry index: base cm, mini, silver, gold, quest min, max
 }
 
 type DEMonster struct {
@@ -58,6 +59,19 @@ func loadNames(in *Install) *Names {
 				if s, err := gmdStrings(d); err == nil {
 					dst[l] = s
 				}
+			}
+		}
+	}
+	if in.resident != "" { // crown sizes: 8-byte header, records {u32 registry index, f32 base cm, mini, silver, gold,
+		// quest min, quest max} (main 0x67310 gives a gold crown at a size % >= (gold + 0.005) x 100)
+		if d, err := entryOf(in.resident, `enemy\resident\em_size_scale_data`); err == nil && len(d) >= 8 {
+			n.Sizes = map[int][6]float32{}
+			for o := 8; o+28 <= len(d); o += 28 {
+				var r [6]float32
+				for i := range r {
+					r[i] = math.Float32frombits(binary.LittleEndian.Uint32(d[o+4+4*i:]))
+				}
+				n.Sizes[int(binary.LittleEndian.Uint32(d[o:]))] = r
 			}
 		}
 	}

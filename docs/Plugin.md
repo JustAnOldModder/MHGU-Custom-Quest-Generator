@@ -1,8 +1,9 @@
-# The plugin (`plugins/cq.nro`, build 20)
+# The plugin (`plugins/cq.nro`, build 31)
 
-A Forge plugin (Rust, `no_std`, 32-bit ARM). It has 20 hooks on the game's code and keeps no state in the save
+A Forge plugin (Rust, `no_std`, 32-bit ARM). It has 27 hooks on the game's code and keeps no state in the save
 except its own file. Source: `plugin/src/lib.rs`. Its log name is "Custom Quests"; it writes
-"Custom Quest 1.4 (build 20): Custom Quest tabs in the Hub" when it loads.
+"Custom Quest 1.5 (build 31): Custom Quest tabs in the Hub, Arena quests, Surprise quests, Always Enraged" when it
+loads. Sections 1-11 were written for 1.4 (build 20) and still hold; 12-14 are what 1.5 added.
 
 ## 1. What it does
 
@@ -14,6 +15,9 @@ except its own file. Source: `plugin/src/lib.rs`. Its log name is "Custom Quests
 - Keeps their clear check marks and NEW marks per hunter, in a file of its own.
 - Hands their data to the game as event quests, so the game sends them to the other players online: only the host
   needs the mod.
+- Gives the game the loadouts of our Arena quests and their grade at the end (section 12).
+- Sends the other players the hidden version of a Surprise quest (section 13).
+- Keeps an Always Enraged monster enraged (section 14).
 
 ## 2. The counter: ranks, tabs and boards
 
@@ -65,9 +69,10 @@ Then:
 
 ## 5. Which quests are installed
 
-At start the plugin looks for `romfs:/nativeNX/loc/arc/quest/q%07d.arc` for each of the 700 slot IDs and reads
-`q%07d.cqid` next to it when there is one. It logs the number found and the first 60 IDs. A quest file added while
-the game runs is seen at the next start.
+At start the plugin looks for `romfs:/nativeNX/loc/arc/quest/q%07d.arc` for each of the 800 slot IDs (700 until
+1.4; slots 700-799 are the Arena quests, 1020100-1020199) and reads `q%07d.cqid` next to it when there is one, and
+`q%07d.sur` (a Surprise quest). It logs the number found and the first 60 IDs. A quest file added while the game runs
+is seen at the next start.
 
 Since build 20 only the event IDs are ours (`Numbers the mod uses` in `README.md`). Earlier builds also took the old
 Hub IDs 10800-10999 and 11500-11999; the maker moves quests with those IDs to the new ones.
@@ -132,7 +137,8 @@ IDs (the maker warns about this when saving, `Maker.md` 6). A packed quest is us
 So a friend without the mod plays our quest from the host's image. Monsters, maps and resources still have to exist
 on the friend's machine: a quest with a DE monster needs DE there, the same release as the host's (`History.md` 8).
 
-`image_send` (`0x21fa6c`), `image_received` (`0x3ca94`) and `online_quest` (`0x3be7e4`) only log.
+In 1.4 `image_send` (`0x21fa6c`), `image_received` (`0x3ca94`) and `online_quest` (`0x3be7e4`) only logged; since
+1.5 they also handle Surprise quests (section 13).
 
 ## 9. Every hook
 
@@ -155,9 +161,16 @@ on the friend's machine: a quest with a DE monster needs DE there, the same rele
 | `0x523f30` | set cleared (map, id, v) | `cleared_set` | into the flags file |
 | `0x523e44` | set seen (map, id, v) | `seen_set` | into the flags file |
 | `0x3aae8` | an event quest's image (store, id) | `event_image` | the packed archive |
-| `0x21fa6c` | send an image (net, image, to) | `image_send` | log |
-| `0x3ca94` | keep a received image (store, image, from) | `image_received` | log |
-| `0x3be7e4` | online quest start (sQuest, info, ...) | `online_quest` | log |
+| `0x21fa6c` | send an image (net, image, to) | `image_send` | a Surprise quest: its hidden image |
+| `0x3ca94` | keep a received image (store, image, from) | `image_received` | a Surprise quest that comes back hidden: the real one kept |
+| `0x3be7e4` | online quest start (sQuest, info, ...) | `online_quest` | a Surprise quest: the ? icons and hidden texts in its data message |
+| `0x3cf1c` | compare two quests' data (a, x, y) | `quest_data_same` | a Surprise quest: the icons don't count |
+| `0x3cb0c` | build a member's quest from its image and check it (store, k) | `image_check` | log |
+| `0x3a998` | an Arena quest's loadouts (store, out, id) | `ace_lookup` | from `q<ID>.ace` |
+| `0x3b123c` | the Arena result at the quest's end (mgr) | `arena_result` | time, grade, points |
+| `0x6fb14` | a monster's spawn copy (this, em, ?, spawn record, ...) | `spawn_copy` | the game's own byte 3 for a test 11-13 code |
+| `0xc9818` | a monster's rage countdown, every frame (this) | `rage_tick` | Always Enraged |
+| `0xbcfc0` | a monster's tired gauge gain (this, amount) | `tired_gain` | none for Always Enraged |
 
 Main functions the plugin calls: `0x54edec` (tab cursor init), `0x56e528` / `0x56e530` / `0x56e538` / `0x56ea08`
 (GUI: visible, property, animation, text), `0x523da4` (cleared, for the badge), the four quest list functions above,
@@ -183,6 +196,17 @@ budget of 200 lines per session; the others are written every time:
 | `quest NNNNNNN: image ready (N bytes of 7168)` | the quest's image was built |
 | `online: quest image sent: quest NNNNNNN (N bytes) to 0x80` | sent to everyone (0x80) |
 | `online: quest image received from player P: quest NNNNNNN (N bytes)` | another player's image |
+| `surprise quests (hidden online): ...` | the Surprise quests found at start |
+| `online: surprise quest NNNNNNN: the others get its hidden version (N bytes)` | the hidden image went out |
+| `online: surprise quest NNNNNNN: its quest data went out with the ? icon (...) and N hidden texts` | the data message was hidden |
+| `online: surprise quest NNNNNNN came back hidden from player P: the real one kept` | section 13 |
+| `online: the image of player P (quest NNNNNNN) matches the quest's data` | a member's quest was built and checked |
+| `Arena quest NNNNNNN: loadouts read (N bytes, from quest S)` / `loadouts given to the game` | section 12 |
+| `Arena quest NNNNNNN: cleared in F frames (R a second), grade G of 0..2 (times ...), P points` | the grade |
+| `quest NNNNNNN: monster K (0x...) has Always Enraged (option field ..., byte 3 ...)` | once per quest |
+| `monster 0x... (em 0x...) Always Enraged: its record's byte 3 ..., stage S, rage R, this game runs it: true` | once per monster |
+| `monster 0x... (Always Enraged): enraged, HP H/M` | it was enraged by the plugin |
+| `Bloodbath Diablos 0x...: put in its last stage (all red, rage locked)` | section 14 |
 
 ## 11. Building
 
@@ -190,3 +214,74 @@ In `plugin/`: `RUSTC_BOOTSTRAP=1 cargo forge build --release`. The project is se
 target `armv7a-none-eabi.json`, the linker script `link/switch32.ld` (set by `build.rs`), `build-std` for `core` and
 `alloc`.
 The output `custom_quests.nro` is renamed `cq.nro` in the release.
+
+## 12. Arena quests (1.5)
+
+An ID whose ten-thousands digit is 2 is a challenge (Arena) quest to the game (main `0x3b5af0`): the hunters pick one
+of 5 fixed loadouts at the counter and get a grade at the end. Ours are 1020100-1020199, `10 2 01 NN`: a hunter
+event quest as the others, `(id / 100) % 100` = 1 as for 10901NN. The game's own challenge quests are
+1020001-1020030.
+
+**The loadouts.** At the counter the game builds each loadout with main `0x3c1568`. For an event ID it looks in the
+quests received from other players (`0x3c07a4`), else in the event store: main `0x3a998(store, out, id)` finds the
+quest's entry among 45 slots of 0x800 bytes at store `+0xfb0`, {u32 ID, u32 size, the quest's `cAcPlayerEquip` as
+`ac_pl_equip` holds it}, and reads it with `0x346544`. `ace_lookup` answers for ours from `q<ID>.ace`
+(`Quest_Files.md` 11), parsed the game's way (a memory stream `0x8385e8`, a reader `0x8260d4`, the entry's reader
+`0x346544`), and caches it (the counter asks once per loadout). `event_image` also fills the 0x800-byte copy beside
+the quest's image (`[main+0x183946c]`) with it, so the other players get the loadouts with the quest.
+
+**The grade.** At the quest's end (`0x6a1320`, before the rewards) main `0x3b123c(mgr)` takes the clear time
+(minutes x frame rate x 60 - the frames left), the grade from the grade times the loadout entry gave at departure
+(sQuest `+0xd3c..0xd44`, x 60: 0 best, 3 none) and its points (`+0xd48..`), and keeps the best times in the save. It
+does all of it only for the 60 quests of its own Arena list (`0x166ad0` -> 0xff for any other ID): ours got no grade
+(`History.md` 11). `arena_result` runs the original, then for a cleared Arena quest of ours (mgr `+0x50` == 4,
+`+0xba` bit 2) writes the time, grade and points (mgr `+0x1748`, `+0x1742`, `+0x1744`), which the rewards (`0x38236c`)
+and the result screen read. No best times are kept for ours.
+
+**Clears.** The flags file keeps the Arena slots after build 20's part (`Quest_Files.md` 8), so build 20 still reads
+the file.
+
+## 13. Surprise quests (1.5)
+
+`q<ID>.sur` is the quest's archive as the other hunters get it online: its questData's icons are the game's question
+mark (42, as the game's Fatalis and Alatreon quests have it), its objective has no monster name. The maker also
+writes the hidden texts as loose files, `<lang>/quest/questData/questData_<ID>_<lang>_hidden.gmd`.
+
+Online the host's game sends a quest in two parts at its start (main `0x3be7e4`): its image (`0x21fa6c`: the
+archive, whose resources the others build the quest from) and a message (`0x1e2308`, 0x2808 bytes: the questData
+first, the link's resources, the Arena loadout, and the quest's 7 texts, which `0x37a384` takes from the cQuestData's
+GMD pointers at `+0xec..0x104`). The others make their copy of the quest's data from the message (`0x3c3800` ->
+`0x3c3990`, into sQuest's `mpQuestDataDL[k]` at `+0xd7e4 + 4 k`, k the sender's member index), and their quest list
+reads its icons (cQuestData `+0xe0..0xe4`) and texts from it.
+
+| Hook | For a Surprise quest of ours |
+|---|---|
+| `image_send` | the image sent is the hidden one |
+| `online_quest` | while `0x3be7e4` writes the message, the cQuestData has the ? icons and the hidden texts (loaded once through sResource `[main+0x2126a64]`, vtable `+0x30`, as rGUIMessage), then its own again |
+| `image_received` | an image of ours that comes back hidden (the host's own broadcast, a joiner's copy) is not kept: the real one stays, which the host's departure builds its quest from |
+| `quest_data_same` | the host's departure ends with `0x3cb0c(store, k)`, which builds the quest from the member's image and compares it with the quest's data field by field (`0x3cf1c`, icons included): the icons of a Surprise quest don't count there, or the hidden and real data differ and the game says "Quest initiation failed" (`History.md` 11) |
+| `image_check` | logs `0x3cb0c`'s result for our IDs (failures always, a success once) |
+
+The host's own hub board shows the posted quest as the others see it.
+
+## 14. Always Enraged (1.5)
+
+The maker keeps the option in a field none of the game's quests use (`Quest_Files.md` 3: questData `+0x45`, bit
+2 k for boss k), which the game sends to the other players with the quest's data. The plugin reads it in the
+running quest's data (`[main+0x188ad90]` the quest object, `+0xa4` its cQuestData, `+0xe0` its ID), for our IDs
+only, and finds a monster's boss record by its ID (`this + 0xb5f0`).
+
+- `rage_tick` (`0xc9818`, every frame of every monster, from the update `0xadb3c` via `0xc8ddc`): on the machine
+  that runs the monster (`this + 0x7420`), a calm monster in combat (record `+0x2c0` != 0) is enraged with
+  `0xbce6c(this, 1)`, the rage state setter without the roar, as the game's own classes use it, and an enraged one
+  never has less than 600 frames of rage left (record `+0x514`, state `+0x518`).
+- `tired_gain` (`0xbcfc0`): the tired gauge's gain does nothing for it, so the rage never turns into tiredness.
+- Bloodbath Diablos (0x407): the game puts it in its last stage when byte 3 of its boss record is 6 (`0xd34dcc`,
+  thresholds `0xd3522c`): stage 4 (record `+0x1bb`), its stage parameters at `[this+0xcac0]` `+0x6c` 101 and
+  `+0x6d` 100 (never leaves it), `+0x6e..0x70` 1 (the stages reached and the last roar done: the all-red look),
+  record `+0x1a8` bit 0x80000; its stage update `0xd35b78` then locks its rage. The maker writes 6 there; the plugin
+  does the same writes itself if the game didn't.
+- `spawn_copy` (`0x6fb14`) gives the game its own byte 3 for the codes maker tests 11-13 wrote there.
+
+Since only the machine that runs a monster changes its rage, online the option holds for everyone only when every
+player has the plugin.

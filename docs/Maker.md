@@ -1,7 +1,8 @@
-# Custom Quest Maker (version 1.4)
+# Custom Quest Maker (version 1.5)
 
-A Go program (`maker/`, about 3400 lines and a 570-line page). It reads the game's and DE's quests, offers
+A Go program (`maker/`, about 5800 lines and a 1050-line page). It reads the game's and DE's quests, offers
 what they hold (monsters, maps, stats, rewards), and writes quests for the Custom Quest tab into its own mod folder.
+Sections 1-11 were written for 1.4 and still hold where section 12, what 1.5 added, doesn't say otherwise.
 
 ## 1. The program
 
@@ -44,14 +45,16 @@ run on a map other than their stage number says (its stage aliases), and the DE 
 ## 4. What it offers
 
 - Monsters: every large monster of the game's quests with a registry entry and a name, and every DE monster that is
-  the target of a DE quest. Left out: DE's Gogmazios, Dalamadur and Shah Dalamadur with their tails, Dah'ren
-  Mohran, Rusted Kushala Daora (they need DE's own maps or quests) and Delex (a small monster). 124 monsters with DE.
+  the target of a DE quest. Left out: DE's Dalamadur and Shah Dalamadur with their tails, Dah'ren Mohran, Rusted
+  Kushala Daora (they need DE's own maps or quests), Delex (a small monster) and Ahtal-Neset (the maker adds it to
+  Ahtal-Ka's quests). 125 monsters with DE; Gogmazios joined in 1.5.
 - Maps: for each monster, the maps where the game's or DE's quests have it (DE's stage-alias quests don't count).
   "Show every map" lists all 31 maps, with a warning that the monster may not work on a map it never appears on.
   Oroshi Kirin and White Monoblos have no map of their own outside DE's Everwood, so they always get the warning.
 - Ranks: Low Rank 1-3 stars, High Rank 4-7, G Rank G1-G4 (stars 11-14) and EX (star 116, the Special Permits' EX
   level). Edited quests keep another Special Permit level they already have (the old Deviant quests).
-- Objectives: Hunt (one target, up to 4 other monsters) and Hunt all large monsters (2-5 monsters).
+- Objectives: Hunt (one target, up to 4 other monsters) and Hunt all large monsters (2-5 monsters); since 1.5 also
+  Capture, Hunt-A-Thon and Arena (section 12). Ranks: since 1.5 also Musou.
 
 ## 5. Balance
 
@@ -179,3 +182,68 @@ needs), `events` (the stream that keeps the program alive), `auto` (balance for 
 
 In `maker/`: `CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags "-H windowsgui -s -w" -o "Custom Quest Maker.exe" .`
 (Go 1.24.7; the module asks for 1.22 or later). No dependencies outside Go's standard library.
+
+## 12. What 1.5 added
+
+**Capture.** Quest type 2, objective 2 (capture 1 of the target), the objective line from the game's capture quests.
+The supply box is a table of the quest's own, `quest\supp\supp_<ID>` in its archive: the chosen table with an EZ
+Shock Trap, 3 Tranq Bombs and 4 Tranq S added to the box at the start, as the game's capture quests have them (when
+the table is full, a capture quest's table of the rank). A monster the game never captures gets a warning.
+
+**Hunt-A-Thon.** The game's format (407 Gendrome, 11349 Gravios, the Deviant VI quests): type 4, clear rule 2
+(either objective), objective 1 deliver a Paw Pass Ticket, objective 2 hunt the target as many times as it can
+appear (its restore, 1-99). The ticket comes in supply delivery 2 after the number of kills chosen; time running out
+after that many kills clears the quest too. The texts are the game's Hunt-a-thon lines with the name and count
+changed. One monster; no one-map monster, no Ahtal-Ka.
+
+**Arena quests.** IDs 1020100-1020199 (`Plugin.md` 12). The quest data starts from the game's Arena quest nearest
+in rank (20001-20011); rewards are chosen as for any quest, the monsters balanced as any (the game's own Arena rows
+are far lower). Five loadouts are made from scratch in a gear editor that reads the game's gear tables
+(`resident.arc` `table\...` and their English names): weapon and level, decorations, the bowgun's attachments or the
+kinsect, style and Hunter Arts, five armor pieces and their levels, a talisman (its skills, points and slots checked
+against the game's own talisman rules, so only one the game could give), 24 pouch slots and 8 ammo or coating slots,
+with the grade times and points. Every value is checked against the game's tables; items the game can't put in an
+Arena pouch are left out. They go to `q<ID>.ace` (`Quest_Files.md` 11).
+
+**Surprise.** A second archive, `q<ID>.sur`, with the ? icon and an objective without the monster's name (the verb
+alone: "Hunt", the German one with its full stop, the Chinese first two characters), and the hidden texts as loose
+`..._hidden.gmd` files (`Plugin.md` 13). Ticking Surprise off removes them.
+
+**Musou.** A tier above EX (code 117, saved as the game's EX star 116): every monster's HP and attack rows 140, the
+top of `em_nando_tbl`, the rest EX's balance, and a gold crown size by default (`em_size_scale_data`'s quest maximum
+x 100; 100 for monsters without crowns). The tier is kept in the quest's `.cqid` (`Quest_Files.md` 7).
+
+**Sizes and numbers.** A size other than 100 % is that exact size (size table 0, as every game quest with another
+size has); at 100 % the size is random, crowns included. Below 50 % or above 200 % the window warns. Every number past
+its range takes the range's end (minutes 1-99, faints 1-255, rows 0-140, size 1-65535, restore 1-99...).
+
+**Monster options** (`special.go`). Hyper, where the game has the monster Hyper (byte 3 of the boss record = 1),
+and Always Enraged, for any monster, alone or together. Always Enraged is kept in questData `+0x45` (bit 2 k for
+boss k; `Quest_Files.md` 3) and run by the plugin (`Plugin.md` 14); for Bloodbath Diablos byte 3 is also 6, the
+game's own value for its last, all-red stage. Always Swimming (Plesioth) was tried in tests 11-15 and taken out; a
+quest saved with it loses it when saved again.
+
+**Start areas** (`areas.go`). Each monster has a "Start area" list on maps with more than one area: the areas where
+the game's quests start some large monster on that map, by the game's area numbers, * for those where they start
+this one. The usual area is shown selected and saved as 0, the usual spawn as before. Another area takes the
+monster's own spawn there, else another monster's spawn point there; points another monster of the quest starts at
+are left for last (most areas have one point: then they share it, as in many of the game's quests). A spawn file
+with a start state other than 0 (33 of the game's, nearly all the second monster of a two-monster quest: probably
+asleep) is written as the quest's own file with state 0 (`Quest_Files.md` 12). Reopening a quest reads the area back
+from its spawn file.
+
+**Ahtal-Ka** (`detables.go`). It needs Ahtal-Neset, boss 2 of both of the game's Ahtal-Ka quests: the maker adds it
+(Ahtal-Ka's rows, size 100, size table 0, no options, Ahtal-Ka's start area) and leaves it out of the list when a
+quest is opened. So a quest with Ahtal-Ka has at most 4 monsters of yours and one Ahtal-Ka. In a Hunt quest
+Ahtal-Ka is the target. In Hunt all large monsters, Ahtal-Neset never falls, so the game's hunt-all objective never
+ends and no spawn group comes after it (`Quest_Files.md` 3): Ahtal-Ka and Ahtal-Neset are the last group, of two
+(only spawn orders whose last group is two are offered), and the quest gets a second objective, hunt Ahtal-Ka, with
+clear rule 2: the quest ends when Ahtal-Ka falls, by then the last monster. Its board icon is the game's ? (42), as
+the game's Ahtal-Ka quests have it.
+
+**DE monsters.** Gogmazios is offered (no map of its own: any map, with the warning). Dalamadur, Shah Dalamadur and
+Dah'ren Mohran were tried in test 5 and taken out again in test 8. GU's Lao-Shan Lung stays on the Fortress only.
+
+**The window.** The Balance switch sits at the top of the quest card; HP and attack rows, size, restore and the AI
+tier are shown, the other rows always follow the balance. The quest list marks Arena and Hunt-A-Thon quests.
+API additions: `gear` (the loadout editor's tables).

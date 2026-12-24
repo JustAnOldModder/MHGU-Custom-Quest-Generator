@@ -76,7 +76,25 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-
   color: var(--muted); margin-left: 6px; vertical-align: 1px; }
 .pill.de { background: #3d3350; color: #cdb8f0; }
 .notes { color: var(--warn); font-size: 12px; margin-top: 6px; }
+.balbox { border: 1px solid var(--accent); border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; }
+.balbox .check { font-size: 14px; font-weight: 600; color: var(--accent2); }
 .where { color: var(--muted); font-size: 12px; max-width: 980px; line-height: 1.7; }
+.gear { display: grid; grid-template-columns: 74px 1fr; gap: 8px 10px; align-items: center; margin-top: 12px; }
+.gear > .lbl { color: var(--muted); font-size: 12px; }
+.gear .cells { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.gear .cells > * { flex: 1 1 150px; min-width: 0; }
+.gear .cells > .n { flex: 0 0 86px; }
+.gear .cells > .wide { flex: 2 1 230px; }
+.gear .cells > .mini { flex: 0 0 76px; color: var(--muted); font-size: 11px; margin: 0; }
+.gear .cells > .charmname { flex: 1 1 100%; color: var(--accent2); font-size: 13px; }
+.sub { margin: 16px 0 6px; font-size: 12px; color: var(--accent2); text-transform: uppercase; letter-spacing: .8px; }
+.pouch { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px 10px; }
+.pouch .it { display: flex; gap: 6px; }
+.pouch .it input[type=text] { flex: 1; min-width: 0; }
+.pouch .it input[type=number] { flex: 0 0 62px; width: 62px; padding: 7px 5px; }
+#settabs { margin-top: 4px; }
+#grades .field { margin: 0; }
+input.bad { border-color: var(--bad); }
 .where code { color: var(--text); background: var(--panel2); padding: 1px 5px; border-radius: 4px; }
 </style>
 </head>
@@ -93,6 +111,10 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-
   <section id="editor">
     <div class="card">
       <h2>Quest <span id="qid" class="pill"></span></h2>
+      <div class="balbox">
+        <label class="check"><input type="checkbox" id="auto" checked> Balance from the game's own quests</label>
+        <div class="hint">Monster stats, zenny and points as the game's own quests of this rank and monster have them. Untick to set them yourself.</div>
+      </div>
       <div class="row">
         <div class="field"><label for="title">Title</label><input type="text" id="title" maxlength="60" placeholder="The quest's name on the board"></div>
         <div class="field"><label for="client">Client</label><input type="text" id="client" maxlength="60" placeholder="Who asks for it"></div>
@@ -109,10 +131,27 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-
       <div class="field"><label>Rank</label><div class="stars" id="stars"></div><div class="hint" id="tabhint"></div></div>
       <div class="field"><label>Objective</label>
         <div class="seg" id="objective">
-          <button data-v="hunt">Hunt</button><button data-v="all">Hunt all large monsters</button>
+          <button data-v="hunt">Hunt</button><button data-v="capture">Capture</button><button data-v="huntathon">Hunt-A-Thon</button><button data-v="all">Hunt all large monsters</button><button data-v="arena">Arena</button>
         </div>
-        <div class="hint">A monster that can't be captured (an Elder Dragon, Kirin...) gets a Slay quest, as the game's own quests do.</div>
+        <div class="hint">A monster that can't be captured (an Elder Dragon, Kirin...) gets a Slay quest, as the game's own quests do.
+          Capture: the box at camp has the capture items from the start. Hunt-A-Thon: one monster keeps coming back; after the kills you set, a Paw Pass Ticket comes to the supply box, and delivering it clears the quest.
+          Arena: the hunters take one of 5 fixed loadouts, set below.</div>
       </div>
+      <div class="field" style="margin-bottom:0">
+        <label class="check"><input type="checkbox" id="surprise"> Surprise</label>
+        <div class="hint">Online, the other hunters see the quest with a ? icon and its objective without the monster's name: they find out what it is in the hunt. Your Custom Quest list shows it as usual; once you post it, the hub board shows you what they see. Write the title and description so they don't give it away.</div>
+      </div>
+    </div>
+
+    <div class="card" id="arenacard" style="display:none">
+      <h2>Arena loadouts</h2>
+      <div class="hint" id="arenahint" style="margin:-4px 0 12px"></div>
+      <div class="field"><label>Grades: the time to beat (minutes:seconds) and the Arena points each gives</label>
+        <div class="row" id="grades"></div>
+      </div>
+      <div class="seg" id="settabs"></div>
+      <div class="notes" id="setnotes" style="white-space:pre-line"></div>
+      <div id="setedit"></div>
     </div>
 
     <div class="card">
@@ -141,12 +180,9 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-
 
     <div class="card">
       <h2>Rules and rewards</h2>
-      <div class="row" style="margin-bottom:10px">
-        <label class="check"><input type="checkbox" id="auto" checked> Balance from the game's own quests (monster stats, zenny and points). Untick to set them yourself.</label>
-      </div>
       <div class="row">
         <div class="field"><label for="minutes">Time limit (minutes)</label><input type="number" id="minutes" min="1" max="99"></div>
-        <div class="field"><label for="carts">Faints</label><input type="number" id="carts" min="1" max="9"></div>
+        <div class="field"><label for="carts">Faints</label><input type="number" id="carts" min="1" max="255"></div>
       </div>
       <div class="row">
         <div class="field"><label for="req">Requirement</label><select id="req"></select></div>
@@ -154,9 +190,9 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-
       </div>
       <div class="hint" id="reqhint" style="margin:-4px 0 10px">The game's own requirements: every hunter's game checks them when taking or joining the quest, with or without this mod.</div>
       <div class="row">
-        <div class="field"><label for="fee">Contract fee (z)</label><input type="number" id="fee" min="0" class="bal"></div>
-        <div class="field"><label for="reward">Reward (z)</label><input type="number" id="reward" min="0" class="bal"><div class="hint" id="rewhint"></div></div>
-        <div class="field"><label for="hrp">HR points</label><input type="number" id="hrp" min="0" class="bal"></div>
+        <div class="field"><label for="fee">Contract fee (z)</label><input type="number" id="fee" min="0" max="999999" class="bal"></div>
+        <div class="field"><label for="reward">Reward (z)</label><input type="number" id="reward" min="0" max="9999999" class="bal"><div class="hint" id="rewhint"></div></div>
+        <div class="field"><label for="hrp">HR points</label><input type="number" id="hrp" min="0" max="99999" class="bal"></div>
       </div>
       <div class="field"><label for="rewardfrom">Reward items: the same as the game's quest</label>
         <select id="rewardfrom"></select>
@@ -166,7 +202,6 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-
         <div class="row" style="margin-top:8px">
           <div class="field"><label>HP row</label><input type="number" id="z0" min="0" max="140" class="bal"></div>
           <div class="field"><label>Attack row</label><input type="number" id="z1" min="0" max="140" class="bal"></div>
-          <div class="field"><label>Other row</label><input type="number" id="z2" min="0" max="140" class="bal"></div>
         </div>
       </details>
     </div>
@@ -200,16 +235,334 @@ async function api(path, body) {
 }
 
 function starLabel(s) {
-  if (s > 100) return s === 116 ? "EX" : s > 110 ? "G" + (s - 110) + "+" : "Lv" + (s - 100);
+  if (s > 100) return s === MUSOU ? "Musou" : s === 116 ? "EX" : s > 110 ? "G" + (s - 110) + "+" : "Lv" + (s - 100);
   return s >= 11 ? "G" + (s - 10) : "\u2605" + s;
 }
+// the Musou tier (the maker's code 117; the game gets EX, 116): HP and attack rows at their last, a gold crown size
+const MUSOU = 117;
+let sizeReset = false; // the next balance gives the sizes (another monster in Musou)
+let tierReset = false; // the next balance gives the sizes, and the Musou rows when going into it (into or out of Musou)
 function rankOf(s) { return s >= 11 ? 5 : s >= 4 ? 3 : 1; }
 function rankName(s) { return s >= 11 ? "G Rank" : s >= 4 ? "High Rank" : "Low Rank"; }
 function monName(em) { const m = monByEm[em]; return m ? m.name : "#" + em.toString(16); }
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+// a monster's options (the maker's special.go): what they do (the box's tooltip), and the note shown when ticked
+function enragedHint(em) {
+  return em === 0x407
+    ? "Always Enraged: Bloodbath Diablos starts the quest in its last, all-red rage stage and stays in it to the end. It is enraged as soon as the fight starts and stays enraged, without getting tired from it."
+    : "Always Enraged: enraged as soon as the fight starts (no roar) and to the end of the quest, without getting tired from it.";
+}
+const ENRAGED_NOTE = "Always Enraged: all players need the mod to ensure this works properly. It can still be used online, but the Always Enraged state may not be consistent.";
+// Ahtal-Ka (0x58) brings Ahtal-Neset, which the maker adds (detables.go): one Ahtal-Ka, at most 4 monsters of yours with
+// it; in Hunt all large monsters it comes in last with Ahtal-Neset (the last group of the spawn order); no Hunt-A-Thon
+const KA = 0x58;
+function kaIn() { return spec.bosses.some(b => b.em === KA); }
+function kaHunt() { return spec.objective === "all" && kaIn(); }
+function kaToEnd() { // (the list in the order the monsters come in)
+  const i = spec.bosses.findIndex(b => b.em === KA);
+  if (spec.objective === "all" && i >= 0 && i < spec.bosses.length - 1) spec.bosses.push(spec.bosses.splice(i, 1)[0]);
+}
 
 function setMsg(text, kind) { const m = $("msg"); m.textContent = text || ""; m.className = kind || ""; }
 
+// Arena quests: 5 loadouts made from scratch with the game's gear tables (/api/gear); weapon types as the game numbers
+// them
+const WEAPONS = { 7: "Great Sword", 8: "Sword and Shield", 9: "Hammer", 10: "Lance", 11: "Heavy Bowgun", 13: "Light Bowgun",
+  14: "Long Sword", 15: "Switch Axe", 16: "Gunlance", 17: "Bow", 18: "Dual Blades", 19: "Hunting Horn", 20: "Insect Glaive",
+  21: "Charge Blade" };
+const ATTACH = { 11: ["No attachment", "Scope", "Power Barrel", "Shield", "Scope and Power Barrel", "Scope and Shield"],
+  13: ["No attachment", "Scope", "Long Barrel", "Silencer", "Scope and Long Barrel", "Scope and Silencer"] };
+const PARTS = ["Head", "Chest", "Arms", "Waist", "Legs"];
+const isGunner = t => t === 11 || t === 13 || t === 17;
+const ammoType = t => t === 11 || t === 13 ? 1 : t === 17 ? 4 : -1;
+const clone = o => JSON.parse(JSON.stringify(o));
+const range = (a, b) => { const r = []; for (let i = a; i <= b; i++) r.push(i); return r; };
+const signed = p => (p > 0 ? "+" : "") + p;
+let G = null, gearLoading = null, curSet = 0;
+function uiObjective() { return spec.arena ? "arena" : spec.objective; }
+
+function loadGear() {
+  if (G || D.gearError) return Promise.resolve(G);
+  if (!gearLoading) gearLoading = api("/api/gear").then(g => {
+    G = g;
+    G.weaponBy = {};
+    for (const t in G.weapons) { G.weaponBy[t] = {}; for (const w of G.weapons[t]) G.weaponBy[t][w.id] = w; }
+    G.armorBy = {}; for (const a of G.armor) G.armorBy[a.id] = a;
+    G.armorSorted = G.armor.slice().sort((a, b) => a.rare - b.rare || (a.names.find(x => x) || "").localeCompare(b.names.find(x => x) || ""));
+    G.decoBy = {}; for (const d of G.decos) G.decoBy[d.id] = d;
+    G.decos.sort((a, b) => a.name.localeCompare(b.name));
+    G.itemBy = {}; G.itemByName = { 0: {}, 1: {}, 4: {} };
+    for (const it of G.items) { G.itemBy[it.id] = it; if (!(it.name in G.itemByName[it.type])) G.itemByName[it.type][it.name] = it.id; }
+    G.artBy = {}; for (const a of G.arts) G.artBy[a.id] = a;
+    G.kinsectBy = {}; for (const k of G.kinsects) G.kinsectBy[k.id] = k;
+    let h = "";
+    for (const [id, t] of [["dl-items", 0], ["dl-ammo", 1], ["dl-coat", 4]])
+      h += `<datalist id="${id}">` + Object.keys(G.itemByName[t]).sort().map(n => `<option value="${esc(n)}">`).join("") + "</datalist>";
+    document.body.insertAdjacentHTML("beforeend", h);
+    return G;
+  }).catch(e => { D.gearError = "The loadout editor needs the game's gear tables: " + e.message; return null; });
+  return gearLoading;
+}
+
+// ---- talismans: the game's sMakeAmulet (main 0x14bba8). Skill 1 from the charm's first table, a second skill from
+// its second (not Mystery), the value p1 / (max1 / 10) + (p2 > 0 ? p2 / (max2 / 10) : 0) in floats picks the slot
+// table's row and, with the slots, the name.
+const f32 = Math.fround;
+function charmValue(p1, max1, p2, max2, two) {
+  let v = 0;
+  if (p1 >= 0) v = f32(v + f32(f32(p1) / f32(f32(max1) / 10)));
+  if (two && p2 >= 0) v = f32(v + f32(f32(p2) / f32(f32(max2) / 10)));
+  return Math.min(Math.max(v, 0), 20);
+}
+function charmKind(t, v, slots) {
+  const s = f32(v + 2 * slots);
+  return [s < 8 ? 1 : 2, s < 8 ? 3 : 4, s >= 13 ? 7 : s < 8 ? 5 : 6, s >= 13 ? 10 : s < 8 ? 8 : 9][t];
+}
+function charmOfKind(k) { return k === 1 || k === 2 ? 0 : k === 3 || k === 4 ? 1 : k >= 5 && k <= 7 ? 2 : k >= 8 && k <= 10 ? 3 : -1; }
+const find3 = (l, tree) => l.find(e => e[0] === tree);
+const bySkill = l => l.slice().sort((a, b) => (G.skills[a[0]] || "").localeCompare(G.skills[b[0]] || ""));
+function noCharm() { return { kind: 0, s1: 0, p1: 0, s2: 0, p2: 0, slots: 0, decos: [0, 0, 0] }; }
+// c as a talisman its charm can give, changed as little as it can: points to the skill's range, slots to one the
+// value allows, decorations that fit, the name the game gives it
+function fixCharm(c) {
+  const t = charmOfKind(c.kind);
+  if (t < 0) return noCharm();
+  const ch = G.charms[t];
+  let e1 = find3(ch.s1, c.s1);
+  if (!e1) { e1 = bySkill(ch.s1)[0]; c.s1 = e1[0]; c.p1 = e1[2]; }
+  c.p1 = Math.min(Math.max(c.p1, e1[1]), e1[2]);
+  const e2 = ch.chance < 100 && c.s2 && c.s2 !== c.s1 ? find3(ch.s2, c.s2) : null;
+  if (!e2) { c.s2 = 0; c.p2 = 0; }
+  else { c.p2 = Math.min(Math.max(c.p2, e2[1]), e2[2]); if (!c.p2) c.p2 = e2[2]; }
+  const v = charmValue(c.p1, e1[2], c.p2, e2 ? e2[2] : 0, !!e2), row = ch.slots[Math.trunc(v)];
+  const legal = [0, 1, 2, 3].filter(k => row[k] > 0);
+  if (!legal.includes(c.slots)) { const lower = legal.filter(k => k <= c.slots); c.slots = lower.length ? lower[lower.length - 1] : legal[0]; }
+  c.decos = fitDecos(c.decos, c.slots);
+  c.kind = charmKind(t, v, c.slots);
+  return c;
+}
+function charmSlots(c) {
+  const t = charmOfKind(c.kind), ch = G.charms[t], e1 = find3(ch.s1, c.s1), e2 = c.s2 ? find3(ch.s2, c.s2) : null;
+  const row = ch.slots[Math.trunc(charmValue(c.p1, e1[2], c.p2, e2 ? e2[2] : 0, !!e2))];
+  return [0, 1, 2, 3].filter(k => row[k] > 0);
+}
+
+// ---- the loadout editor
+function weaponOf(x) { return G.weaponBy[x.weapon] && G.weaponBy[x.weapon][x.weaponId]; }
+function weaponName(w, lv) { const k = w.f2 && lv >= w.f2 ? (lv >= w.f2 + w.n2 && w.names[2] ? 2 : 1) : 0; return w.names[k] || w.names[0]; }
+function weaponSlots(x) { const w = weaponOf(x), l = w && w.levels.find(l => l[0] === x.level); return l ? l[1] : 0; }
+function decoSize(ids) { return ids.reduce((n, id) => n + (id && G.decoBy[id] ? G.decoBy[id].size : 0), 0); }
+function fitDecos(ids, slots) { ids = ids.slice(); for (let j = 2; j >= 0 && decoSize(ids) > slots; j--) ids[j] = 0; return ids; }
+function blankPiece() { return { series: 0, level: 0, decos: [0, 0, 0] }; }
+function blankSet() {
+  const x = { weapon: 7, weaponId: 0, level: 1, wdecos: [0, 0, 0], bowgun: 0, style: 0, arts: [0, 0, 0], charm: noCharm(),
+    kinsect: { type: 0, level: 0, stats: [0, 0, 0] }, armor: [0, 1, 2, 3, 4].map(blankPiece),
+    pouch: Array.from({ length: 24 }, () => ({ item: 0, count: 0 })), ammo: Array.from({ length: 8 }, () => ({ item: 0, count: 0 })) };
+  setWeaponType(x, 7); fixSet(x);
+  return x;
+}
+// 5 loadouts to make: a Great Sword each, no armor, talisman or items; grades as the game's Arena quests of the rank
+function blankLoadout() {
+  const r = rankOf(spec.star);
+  return { times: [300, 600, 900], points: r === 1 ? [150, 100, 50] : r === 3 ? [300, 200, 100] : [500, 350, 100],
+    sets: [0, 1, 2, 3, 4].map(blankSet) };
+}
+
+function setWeaponType(x, t) {
+  const w = (G.weapons[t] || []).reduce((a, w) => !a || w.id < a.id ? w : a, null);
+  x.weapon = t; x.weaponId = w ? w.id : 0; x.level = w ? w.levels[0][0] : 1; x.wdecos = [0, 0, 0]; x.bowgun = 0;
+  if (t === 20 && !x.kinsect.type) { const k = G.kinsects[0]; x.kinsect = { type: k.id, level: k.minLv, stats: k.base.slice() }; }
+}
+// everything in a loadout that the game allows, after a change
+function fixSet(x) {
+  if (!(G.weapons[x.weapon] || []).length) setWeaponType(x, 7);
+  let w = weaponOf(x);
+  if (!w) { w = G.weapons[x.weapon].reduce((a, w) => !a || w.id < a.id ? w : a, null); x.weaponId = w.id; }
+  if (!w.levels.some(l => l[0] === x.level)) x.level = w.levels[0][0];
+  x.wdecos = fitDecos(x.wdecos, weaponSlots(x));
+  x.bowgun = ATTACH[x.weapon] ? Math.min(Math.max(x.bowgun, 0), 5) : 0;
+  if (!G.styles[x.style]) x.style = 0;
+  const n = G.styles[x.style].arts, groups = [];
+  x.arts = x.arts.map((a, j) => {
+    const r = G.artBy[a];
+    if (!r || j >= n || r.weapon && r.weapon !== x.weapon || groups.includes(r.group)) return 0;
+    groups.push(r.group); return a;
+  });
+  x.charm = fixCharm(x.charm);
+  if (x.weapon === 20) {
+    let k = G.kinsectBy[x.kinsect.type];
+    if (!k) { k = G.kinsects[0]; x.kinsect = { type: k.id, level: k.minLv, stats: k.base.slice() }; }
+    x.kinsect.level = Math.min(Math.max(x.kinsect.level, k.minLv), 12);
+    x.kinsect.stats = x.kinsect.stats.map(v => Math.min(Math.max(Math.round(v) || 0, 0), 15));
+  } else x.kinsect = { type: 0, level: 0, stats: [0, 0, 0] };
+  const who = isGunner(x.weapon) ? 2 : 1;
+  x.armor.forEach((a, p) => {
+    const r = G.armorBy[a.series];
+    if (!r || !r.names[p] || !(r.who & who) || r.sex !== 3) { x.armor[p] = blankPiece(); return; }
+    a.level = Math.min(Math.max(a.level || 1, 1), r.maxLv); a.decos = fitDecos(a.decos, r.slots[p]);
+  });
+  const slot = (s, t) => { const it = G.itemBy[s.item]; if (!it || it.type !== t) { s.item = 0; s.count = 0; } else s.count = clampInt(s.count, 1, it.max, it.max); };
+  x.pouch.forEach(s => slot(s, 0)); x.ammo.forEach(s => slot(s, ammoType(x.weapon)));
+}
+
+function sel(k, opts, v, cls, i, p) {
+  return `<select data-k="${k}"${i !== undefined ? ` data-i="${i}"` : ""}${p !== undefined ? ` data-p="${p}"` : ""}${cls ? ` class="${cls}"` : ""}>` +
+    opts.map(([val, label]) => `<option value="${val}"${val === v ? " selected" : ""}>${esc(label)}</option>`).join("") + "</select>";
+}
+function decoSelects(k, ids, slots, p) {
+  let h = "";
+  for (let j = 0; j < 3; j++) {
+    const free = slots - decoSize(ids.filter((_, i) => i !== j)), o = [[0, slots ? "(no decoration)" : "(no slots)"]];
+    for (const d of G.decos) if (d.size <= free || d.id === ids[j]) o.push([d.id, d.name]);
+    h += sel(k, o, ids[j], "", j, p).replace("<select", slots ? "<select" : "<select disabled");
+  }
+  return h;
+}
+function row(label, cells) { return `<div class="lbl">${label}</div><div class="cells">${cells}</div>`; }
+function slotHTML(k, i, s, t) {
+  const it = s.item ? G.itemBy[s.item] : null, dl = { 0: "dl-items", 1: "dl-ammo", 4: "dl-coat" }[t];
+  return `<div class="it"><input type="text" list="${dl}" data-k="${k}" data-i="${i}" value="${it ? esc(it.name) : ""}" placeholder="(empty)">` +
+    `<input type="number" data-k="${k}n" data-i="${i}" min="1" max="${it ? it.max : 99}" value="${it ? s.count : ""}"${it ? "" : " disabled"}></div>`;
+}
+
+function charmHTML(c) {
+  const t = charmOfKind(c.kind);
+  let h = sel("charm", [[-1, "No talisman"]].concat(G.charms.map((ch, i) => [i, "From a " + ch.name])), t);
+  if (t < 0) return h;
+  const ch = G.charms[t], e1 = find3(ch.s1, c.s1), e2 = c.s2 ? find3(ch.s2, c.s2) : null;
+  h += sel("s1", bySkill(ch.s1).map(e => [e[0], G.skills[e[0]]]), c.s1);
+  h += sel("p1", range(e1[1], e1[2]).map(p => [p, signed(p)]), c.p1, "n");
+  if (ch.chance < 100) {
+    h += sel("s2", [[0, "(no second skill)"]].concat(bySkill(ch.s2).filter(e => e[0] !== c.s1).map(e => [e[0], G.skills[e[0]]])), c.s2);
+    if (e2) h += sel("p2", range(e2[1], e2[2]).filter(p => p).map(p => [p, signed(p)]), c.p2, "n");
+  }
+  h += sel("slots", charmSlots(c).map(k => [k, k + " slot" + (k === 1 ? "" : "s")]), c.slots, "n");
+  return h;
+}
+function armorHTML(x, p) {
+  const a = x.armor[p], r = G.armorBy[a.series], who = isGunner(x.weapon) ? 2 : 1, o = [[0, "(none)"]];
+  for (const s of G.armorSorted) if (s.names[p] && (s.who & who) && s.sex === 3) o.push([s.id, `${s.names[p]} \u00b7 R${s.rare}`]);
+  let h = sel("armor", o, a.series, "wide", undefined, p);
+  if (r) h += sel("alevel", range(1, r.maxLv).map(l => [l, "Lv " + l]), a.level, "n", undefined, p) + decoSelects("adeco", a.decos, r.slots[p], p);
+  return h;
+}
+function artSelects(x) {
+  let h = "";
+  for (let j = 0; j < G.styles[x.style].arts; j++) {
+    const used = x.arts.filter((a, k) => k !== j && a).map(a => G.artBy[a] && G.artBy[a].group), o = [[0, "(no Hunter Art)"]];
+    for (const a of G.arts) if ((!a.weapon || a.weapon === x.weapon) && !used.includes(a.group)) o.push([a.id, a.name]);
+    h += sel("art", o, x.arts[j], "", j);
+  }
+  return h;
+}
+
+function renderSet() {
+  const x = spec.loadout.sets[curSet], w = weaponOf(x), at = ammoType(x.weapon);
+  $("setnotes").textContent = x.notes && x.notes.length ? "Changed from the game's loadout so the game could give it: " + x.notes.join("\n") : "";
+  let h = row("Weapon", sel("weapon", Object.keys(WEAPONS).map(t => [+t, WEAPONS[t]]), x.weapon) +
+    sel("weaponId", G.weapons[x.weapon].map(w => [w.id, w.names[0]]), x.weaponId) +
+    sel("level", w.levels.map(l => [l[0], `Lv ${l[0]} \u00b7 ${weaponName(w, l[0])} \u00b7 ${l[1]} slot${l[1] === 1 ? "" : "s"}`]), x.level));
+  h += row("", decoSelects("wdeco", x.wdecos, weaponSlots(x)) + (ATTACH[x.weapon] ? sel("bowgun", ATTACH[x.weapon].map((n, i) => [i, n]), x.bowgun) : ""));
+  h += row("Style", sel("style", G.styles.map((s, i) => [i, `${s.name} (${s.arts} Art${s.arts > 1 ? "s" : ""})`]), x.style) + artSelects(x));
+  h += row("Talisman", charmHTML(x.charm));
+  if (x.charm.kind) h += row("", decoSelects("cdeco", x.charm.decos, x.charm.slots) +
+    `<span class="charmname">${esc(G.kinds[x.charm.kind])}: a talisman the game can give</span>`);
+  if (x.weapon === 20) {
+    const k = G.kinsectBy[x.kinsect.type];
+    h += row("Kinsect", sel("kinsect", G.kinsects.map(q => [q.id, `${q.name} (${q.class === 1 ? "cutting" : "blunt"})`]), x.kinsect.type) +
+      sel("klevel", range(k.minLv, 12).map(l => [l, "Lv " + l]), x.kinsect.level, "n") +
+      ["Power", "Speed", "Stamina"].map((n, i) => `<label class="mini">${n}<input type="number" data-k="kstat" data-i="${i}" min="0" max="15" value="${x.kinsect.stats[i]}"></label>`).join(""));
+  }
+  for (let p = 0; p < 5; p++) h += row(PARTS[p], armorHTML(x, p));
+  h = `<div class="gear">${h}</div><div class="sub">Item pouch</div><div class="pouch">` + x.pouch.map((s, i) => slotHTML("pouch", i, s, 0)).join("") + "</div>";
+  if (at >= 0) h += `<div class="sub">${at === 1 ? "Ammo" : "Coatings"}</div><div class="pouch">` + x.ammo.map((s, i) => slotHTML("ammo", i, s, at)).join("") + "</div>";
+  $("setedit").innerHTML = h;
+}
+function mmss(s) { return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+function renderArenaCard() {
+  const card = $("arenacard");
+  card.style.display = spec.arena ? "" : "none";
+  if (!spec.arena) return;
+  const hint = $("arenahint");
+  hint.className = D.gearError ? "hint warn" : "hint";
+  hint.textContent = D.gearError ? D.gearError : "The hunters take one of these 5 loadouts before departing: make each one. " +
+    "A talisman can only be one a charm gives: pick the charm, then its skills, points and slots. Armor that only one gender can wear isn't offered: whoever takes the loadout may be the other.";
+  if (D.gearError) { ["grades", "settabs", "setnotes", "setedit"].forEach(id => $(id).innerHTML = ""); return; }
+  if (!G) { $("setedit").innerHTML = `<div class="hint">Loading the game's gear...</div>`; loadGear().then(() => renderArenaCard()); return; }
+  if (!spec.loadout) spec.loadout = blankLoadout();
+  const l = spec.loadout;
+  $("grades").innerHTML = [0, 1, 2].map(k => `<div class="field narrow" style="flex-basis:120px"><label>Grade ${"ABC"[k]}: time</label>` +
+    `<input type="text" data-g="t" data-i="${k}" value="${mmss(l.times[k])}"></div><div class="field narrow" style="flex-basis:90px"><label>points</label>` +
+    `<input type="number" data-g="p" data-i="${k}" min="0" max="9999" value="${l.points[k]}"></div>`).join("");
+  curSet = Math.min(curSet, 4);
+  $("settabs").innerHTML = l.sets.map((x, i) => `<button data-set="${i}" class="${i === curSet ? "on" : ""}">${i + 1}. ${esc(WEAPONS[x.weapon] || "?")}</button>`).join("");
+  renderSet();
+}
+function onSetChange(e) {
+  const el = e.target, k = el.dataset.k;
+  if (!k || !spec.loadout) return;
+  const x = spec.loadout.sets[curSet], i = +el.dataset.i, p = +el.dataset.p, v = +el.value;
+  switch (k) {
+    case "weapon": {
+      const n = () => [x.armor.filter(a => a.series).length, x.arts.filter(a => a).length, x.ammo.filter(a => a.item).length];
+      const before = n(); setWeaponType(x, v); fixSet(x);
+      const after = n(), lost = [];
+      if (after[0] < before[0]) lost.push(`armor that isn't for ${isGunner(v) ? "Gunners" : "Blademasters"}`);
+      if (after[1] < before[1]) lost.push("the other weapon's Hunter Arts");
+      if (after[2] < before[2]) lost.push("ammo or coatings it can't use");
+      setMsg(lost.length ? `Taken off for the ${WEAPONS[v]}: ${lost.join(", ")}.` : "", "ok");
+      break;
+    }
+    case "weaponId": x.weaponId = v; break;
+    case "level": x.level = v; break;
+    case "wdeco": x.wdecos[i] = v; break;
+    case "bowgun": x.bowgun = v; break;
+    case "style": x.style = v; break;
+    case "art": x.arts[i] = v; break;
+    case "charm": x.charm = v < 0 ? noCharm() : Object.assign(x.charm, { kind: [1, 3, 5, 8][v] }); break;
+    case "s1": x.charm.s1 = v; break;
+    case "p1": x.charm.p1 = v; break;
+    case "s2": x.charm.s2 = v; x.charm.p2 = 0; break;
+    case "p2": x.charm.p2 = v; break;
+    case "slots": x.charm.slots = v; break;
+    case "cdeco": x.charm.decos[i] = v; break;
+    case "kinsect": x.kinsect.type = v; break;
+    case "klevel": x.kinsect.level = v; break;
+    case "kstat": x.kinsect.stats[i] = clampInt(el.value, 0, 15, x.kinsect.stats[i]); break;
+    case "armor": x.armor[p] = { series: v, level: x.armor[p].level || 1, decos: x.armor[p].decos }; break;
+    case "alevel": x.armor[p].level = v; break;
+    case "adeco": x.armor[p].decos[i] = v; break;
+    case "pouch": case "ammo": {
+      const t = k === "pouch" ? 0 : ammoType(x.weapon), name = el.value.trim(), id = name ? G.itemByName[t][name] : 0;
+      if (name && !id) { el.classList.add("bad"); setMsg(k === "pouch" ? `\u201c${name}\u201d can't go in a loadout's pouch: only items a hunter can use or combine (no monster parts, ores and the like).`
+        : `\u201c${name}\u201d is not one of the game's ${t === 1 ? "ammo types" : "coatings"}.`, "err"); return; }
+      const s = x[k][i];
+      if (id !== s.item) { s.item = id || 0; s.count = id ? G.itemBy[id].max : 0; }
+      break;
+    }
+    case "pouchn": case "ammon": { // (a count past 1..the most the pouch holds: that end)
+      const s = x[k === "pouchn" ? "pouch" : "ammo"][i], it = G.itemBy[s.item];
+      if (it) s.count = clampInt(el.value, 1, it.max, s.count);
+      break;
+    }
+    default: return;
+  }
+  fixSet(x);
+  dirty = true;
+  renderArenaCard();
+}
+function onGrade(e) {
+  const el = e.target, l = spec.loadout;
+  if (!el.dataset.g || !l) return;
+  const i = +el.dataset.i;
+  if (el.dataset.g === "t") {
+    const m = /^\s*(\d+)(?::(\d{1,2}))?\s*$/.exec(el.value);
+    if (!m || +(m[2] || 0) > 59) { el.classList.add("bad"); setMsg("Times are minutes:seconds, as 5:00.", "err"); return; }
+    l.times[i] = Math.min(Math.max(+m[1] * 60 + +(m[2] || 0), 1), (spec.minutes || 50) * 60); // (within the quest's time)
+  } else l.points[i] = Math.min(Math.max(Math.round(+el.value) || 0, 0), 9999);
+  dirty = true;
+  renderArenaCard();
+}
 function renderList() {
   const g = $("groups"); g.innerHTML = "";
   const groups = [["Low Rank", q => q.star <= 3], ["High Rank", q => q.star >= 4 && q.star <= 7], ["G Rank", q => q.star >= 11]];
@@ -220,7 +573,7 @@ function renderList() {
     if (!qs.length) div.innerHTML += `<div class="empty">No quests yet</div>`;
     for (const q of qs) {
       const b = document.createElement("button"); b.className = "qitem" + (spec && spec.id === q.id ? " sel" : "");
-      b.innerHTML = `<span class="s">${starLabel(q.star)}</span>${esc(q.title || "(no title)")}<span class="id">${q.id}</span>`;
+      b.innerHTML = `<span class="s">${starLabel(q.star)}</span>${esc(q.title || "(no title)")}${q.arena ? " (Arena)" : q.objective === "huntathon" ? " (Hunt-A-Thon)" : ""}<span class="id">${q.id}</span>`;
       b.onclick = () => openQuest(q.id);
       div.appendChild(b);
     }
@@ -232,19 +585,23 @@ function renderStars() {
   const st = $("stars"); st.innerHTML = "";
   const add = (lbl) => { const s = document.createElement("span"); s.className = "lbl"; s.textContent = lbl; st.appendChild(s); };
   const btn = (s) => { const b = document.createElement("button"); b.textContent = starLabel(s); b.className = spec.star === s ? "on" : "";
-    b.onclick = () => { spec.star = s; changed(true); }; st.appendChild(b); };
+    b.onclick = () => { if ((spec.star === MUSOU) !== (s === MUSOU)) tierReset = true; spec.star = s; changed(true); }; st.appendChild(b); };
   add("Low"); [1, 2, 3].forEach(btn);
   st.appendChild(Object.assign(document.createElement("span"), { className: "sep" }));
   add("High"); [4, 5, 6, 7].forEach(btn);
   st.appendChild(Object.assign(document.createElement("span"), { className: "sep" }));
-  add("G"); [11, 12, 13, 14, 116].forEach(btn);
-  if (origStar > 100 && origStar !== 116) { st.appendChild(Object.assign(document.createElement("span"), { className: "sep" })); add("Kept"); btn(origStar); }
+  add("G"); [11, 12, 13, 14, 116, MUSOU].forEach(btn);
+  if (origStar > 100 && origStar !== 116 && origStar !== MUSOU) { st.appendChild(Object.assign(document.createElement("span"), { className: "sep" })); add("Kept"); btn(origStar); }
   $("tabhint").textContent = `Shows in the Hub's ${rankName(spec.star)} quests, under the Custom Quest tab.` +
-    (spec.star === 116 ? " EX: above G4, balanced like the game's EX Deviant quests." : "");
+    (spec.star === 116 ? " EX: above G4, balanced like the game's EX Deviant quests." : "") +
+    (spec.star === MUSOU ? " Musou: above EX. The monsters' HP and attack rows start at their maximum (with Balance off you can change them) and each is the largest gold crown it can be, unless you change its size. The game shows it as an EX quest." : "");
 }
 
 function monOptions(sel) {
-  const gu = D.monsters.filter(m => !m.de), de = D.monsters.filter(m => m.de);
+  const kaOff = spec.objective === "huntathon" || spec.objective === "all" && (kaIn() || spec.bosses.length > 4); // (one Ahtal-Ka: KA)
+  const ok = m => m.em === sel || !((spec.objective === "all" || spec.objective === "huntathon") && m.fixed) // (one-map monsters: one target only)
+    && !(m.em === KA && kaOff);
+  const gu = D.monsters.filter(m => !m.de && ok(m)), de = D.monsters.filter(m => m.de && ok(m));
   let h = "";
   for (const m of gu) h += `<option value="${m.em}"${m.em === sel ? " selected" : ""}>${esc(m.name)}</option>`;
   if (de.length) {
@@ -255,6 +612,12 @@ function monOptions(sel) {
   return h;
 }
 
+// the game's stat rows (em_nando_tbl) and a Hunt-A-Thon's most monsters: a number past them becomes the nearest one
+const MAX_RESTORE = 99;
+function maxRow() { return D && D.nando && D.nando.length ? D.nando.length - 1 : 140; }
+function clampInt(v, lo, hi, keep) { const n = Math.round(+v); return isNaN(n) || String(v).trim() === "" ? keep : Math.min(Math.max(n, lo), hi); }
+function clampRow(v, keep) { return clampInt(v, 0, maxRow(), keep); }
+
 function mult(row, col) {
   const r = D.nando[row]; if (!r) return "";
   return "\u00d7" + r[col].toFixed(2);
@@ -262,46 +625,69 @@ function mult(row, col) {
 
 function renderMons() {
   const box = $("mons"); box.innerHTML = "";
-  const auto = $("auto").checked, multi = spec.objective === "all";
+  const auto = $("auto").checked, multi = spec.objective === "all", hat = spec.objective === "huntathon";
   spec.bosses.forEach((b, i) => {
     const m = monByEm[b.em] || {};
     const d = document.createElement("div"); d.className = "mon";
     const tag = multi ? `Monster ${i + 1}` : "Target";
     const warn = [];
     if (m.ranks && m.ranks.length && !m.ranks.includes(rankOf(spec.star))) warn.push(`The game has no ${rankName(spec.star)} quest with it.`);
+    if (!monByEm[b.em]) warn.push(`${monName(b.em)} is no longer offered by the maker: choose another monster, or delete this quest.`);
     if (m.de) warn.push("DE monster: the quest needs MHGU Definitive Edition installed to work.");
+    if (b.size < 50 || b.size > 200) warn.push(`Size ${b.size}%: below 50% or above 200%, a monster may misbehave in the game (hitboxes, camera, walls).`);
+    if (spec.objective === "capture" && m.noCapture) warn.push(`The game never lets you capture ${m.name}: this quest can't be cleared.`);
+    if (b.em === KA) warn.push(hat ? "Ahtal-Ka can't be in a Hunt-A-Thon: choose another monster." : multi
+      ? "Ahtal-Neset comes with Ahtal-Ka, as in the game's own Ahtal-Ka quests: the maker adds it, so this quest takes at most 4 monsters. They come in last, together, once the others are down, and the quest is complete when Ahtal-Ka falls."
+      : "Ahtal-Neset comes with Ahtal-Ka, as in the game's own Ahtal-Ka quests: the maker adds it.");
+    if (b.enraged) warn.push(ENRAGED_NOTE);
     d.innerHTML = `
       <div class="head"><span class="tag">${tag}</span><select data-k="em">${monOptions(b.em)}</select>
-        ${m.hyperOK ? `<label class="check"><input type="checkbox" data-k="aura" ${b.aura ? "checked" : ""}> Hyper</label>` : ""}
+        ${m.hyperOK ? `<label class="check"><input type="checkbox" data-k="hyper" ${b.hyper ? "checked" : ""}> Hyper</label>` : ""}
+        <label class="check" title="${esc(enragedHint(b.em))}"><input type="checkbox" data-k="enraged" ${b.enraged ? "checked" : ""}> Always Enraged</label>
         ${multi && spec.bosses.length > 2 ? `<button class="btn small" data-rm="1">Remove</button>` : ""}</div>
       ${warn.length ? `<div class="notes">${warn.map(esc).join(" ")}</div>` : ""}
+      ${areaField(b)}
       <details ${auto ? "" : "open"}><summary>Stats${auto ? " (balanced for you)" : ""}</summary>
       <div class="stats">
         <div><label>HP row</label><input type="number" data-k="hp" min="0" max="140" value="${b.hp}" class="bal"><div class="mult">HP ${mult(b.hp, 0)}</div></div>
         <div><label>Attack row</label><input type="number" data-k="atk" min="0" max="140" value="${b.atk}" class="bal"><div class="mult">Attack ${mult(b.atk, 1)}</div></div>
-        <div><label>Other row</label><input type="number" data-k="oth" min="0" max="140" value="${b.oth}" class="bal"><div class="mult"></div></div>
-        <div><label>Size %</label><input type="number" data-k="size" min="50" max="200" value="${b.size}" class="bal"></div>
-        <div><label>Size variation table</label><input type="number" data-k="sizeTbl" min="0" max="20" value="${b.sizeTbl}" class="bal"></div>
-        <div><label>Stamina table</label><input type="number" data-k="stam" min="0" max="10" value="${b.stam}" class="bal"></div>
-        <div><label>Difficulty</label><input type="number" data-k="diff" min="0" max="10" value="${b.diff}" class="bal"></div>
-        <div><label>Restore</label><input type="number" data-k="restore" min="0" max="10" value="${b.restore}" class="bal"></div>
-        ${m.deviant || b.sub ? `<div><label>${m.deviant ? "AI tier (0-2, 2 = EX)" : "Subtype"}</label><input type="number" data-k="sub" min="0" max="255" value="${b.sub}" class="bal"></div>` : ""}
-      </div></details>`;
+        <div><label>Size %</label><input type="number" data-k="size" min="1" max="65535" value="${b.size}"></div>
+        ${m.deviant || b.sub ? `<div><label>${m.deviant ? "AI tier (0-2, 2 = EX)" : "Subtype"}</label><input type="number" data-k="sub" min="0" max="${m.deviant ? 2 : 255}" value="${b.sub}" class="bal"></div>` : ""}
+      </div><div class="hint">HP and attack rows: the game's table goes from 0 to ${maxRow()}; a row past it becomes its first or last.<br>Size: at 100% the monster's size is random, as in the game's quests (crowns included); any other value makes it exactly that size.</div></details>
+      ${hat ? `<div class="row" style="margin-top:10px">
+        <div class="field" style="margin:0"><label>Monsters in all (restore)</label><input type="number" data-k="restore" min="1" max="${MAX_RESTORE}" value="${b.restore}"></div>
+        <div class="field" style="margin:0"><label>Kills for the Paw Pass Ticket</label><input type="number" data-hat="kills" min="1" max="${b.restore}" value="${spec.kills}"></div>
+      </div><div class="hint">One ${esc(m.name || "monster")} at a time, up to this many (99 at most). After the kills set here, a Paw Pass Ticket comes to the supply box: delivering it clears the quest. As in the game's Hunt-a-thons, time running out after that many kills clears it too.</div>` : ""}`;
     d.querySelectorAll("[data-k]").forEach(el => {
       el.onchange = () => {
         const k = el.dataset.k;
-        if (k === "em") { b.em = +el.value; b.aura = 0; changed(true); return; }
-        if (k === "aura") { b.aura = el.checked ? 1 : 0; changed(true); return; }
+        if (k === "em") { b.em = +el.value; b.aura = 0; b.hyper = false; if (spec.star === MUSOU) sizeReset = true; changed(true); return; }
+        if (k === "hyper") { b.hyper = el.checked; changed(true); return; }
+        if (k === "area") { // (its usual area: kept as 0, the usual spawn, as before)
+          const st = D.stages.find(s => s.id === spec.stage) || {};
+          b.area = +el.value === (st.usual || {})[b.em] ? 0 : +el.value || 0; dirty = true; renderMons(); return;
+        }
+        if (k === "enraged") { b.enraged = el.checked; dirty = true; renderMons(); return; } // (kept for the next monster too)
+        if (k === "size") { // (its size table follows the balance again: saving drops it for a size other than 100%)
+          b.size = clampInt(el.value, 1, 65535, b.size); dirty = true;
+          applyAuto(false).catch(e => setMsg(e.message, "err"));
+          return;
+        }
+        if (k === "hp" || k === "atk") { b[k] = clampRow(el.value, b[k]); dirty = true; renderMons(); return; }
+        if (k === "sub") { b.sub = clampInt(el.value, 0, m.deviant ? 2 : 255, b.sub); dirty = true; renderMons(); return; }
+        if (k === "restore") { b.restore = clampInt(el.value, 1, MAX_RESTORE, b.restore); spec.kills = Math.min(spec.kills, b.restore); dirty = true; renderMons(); return; }
         b[k] = +el.value; dirty = true; renderMons();
       };
     });
+    const kills = d.querySelector("[data-hat]");
+    if (kills) kills.onchange = () => { spec.kills = clampInt(kills.value, 1, b.restore, spec.kills); dirty = true; renderMons(); };
     const rm = d.querySelector("[data-rm]");
     if (rm) rm.onclick = () => { spec.bosses.splice(i, 1); changed(true); };
     box.appendChild(d);
   });
   box.querySelectorAll(".bal").forEach(el => el.disabled = auto);
   $("multirow").style.display = multi ? "" : "none";
-  $("addmon").disabled = spec.bosses.length >= 5;
+  $("addmon").disabled = spec.bosses.length >= (kaIn() ? 4 : 5); // (Ahtal-Neset takes a place: KA)
   renderSpawn();
 }
 
@@ -321,6 +707,16 @@ function spawnKey(v, n) {
 }
 function splitsFor(n) {
   const out = [], seen = new Set();
+  if (kaHunt()) { // Ahtal-Ka and Ahtal-Neset: the last group, of two (the maker's kaSpawnOK)
+    D.spawn.forEach((t, v) => {
+      const w = v === 8 ? null : wavesOf(v, n + 1);
+      if (!w || w[w.length - 1] !== 2 || seen.has(w.join(","))) return;
+      seen.add(w.join(","));
+      const before = w.slice(0, -1).map(g => g === 1 ? "one" : "two together").join(", then ");
+      out.push({ v, key: w.join(","), label: `${before[0].toUpperCase() + before.slice(1)}, then Ahtal-Ka with Ahtal-Neset: each group comes in when the last group is down` });
+    });
+    return out;
+  }
   const add = (v, label) => { const k = spawnKey(v, n); if (k && !seen.has(k)) { seen.add(k); out.push({ v, key: k, label }); } };
   add(0, "One at a time: the next one comes in when the last one falls");
   add(8, n === 2 ? "Both at once" : "Two at a time: the next one comes in when one of them falls");
@@ -335,7 +731,7 @@ function splitsFor(n) {
 function renderSpawn() {
   if (spec.objective !== "all") return;
   const n = spec.bosses.length, opts = splitsFor(n);
-  const cur = opts.find(o => o.v === spec.spawn) || opts.find(o => o.key === spawnKey(spec.spawn, n)) || opts[0];
+  const cur = opts.find(o => o.v === spec.spawn) || (!kaHunt() && opts.find(o => o.key === spawnKey(spec.spawn, n))) || opts[0];
   spec.spawn = cur.v;
   $("spawn").innerHTML = opts.map(o => `<option value="${o.v}"${o.v === cur.v ? " selected" : ""}>${o.label}</option>`).join("");
 }
@@ -343,10 +739,41 @@ function renderSpawn() {
 function knownStages() {
   const lists = spec.bosses.map(b => (monByEm[b.em] || {}).stages || []);
   if (!lists.length) return [];
-  return lists.reduce((a, l) => a.filter(s => l.includes(s)));
+  const known = lists.reduce((a, l) => a.filter(s => l.includes(s)));
+  if (spec.arena) for (const st of D.arenaStages || []) if (!known.includes(st)) known.push(st); // the Arena's maps
+  return known;
 }
 
-function renderStages() {
+function stageName(id) { const s = D.stages.find(s => s.id === id); return s ? s.name : "map " + id; }
+// a monster's start area on the quest's map (the maker's areas.go): spec 0 = the usual one, the area shown selected until
+// another is chosen; * = the game's own quests start it there; a map with one area (the arenas) has no choice
+function areaField(b) {
+  const st = D.stages.find(s => s.id === spec.stage) || {}, areas = st.areas || [];
+  if (b.area && !areas.includes(b.area)) b.area = 0;
+  if (areas.length < 2) return "";
+  const usual = (st.usual || {})[b.em], own = (st.own || {})[b.em] || [], sel = b.area || usual;
+  return `<div class="row area" style="margin-top:8px"><div class="field" style="margin:0;max-width:240px"><label>Start area</label>
+    <select data-k="area">${areas.map(a => `<option value="${a}"${a === sel ? " selected" : ""}>Area ${a}${own.includes(a) ? " *" : ""}</option>`).join("")}</select></div></div>
+    <div class="hint">Where it is when the quest starts. * = an area the game's own quests start it in on this map; in the others it uses another monster's spawn point.</div>`;
+}
+function renderStages() { // (on another map, the monsters' start areas go back to the usual ones)
+  const was = spec.stage;
+  renderStageList();
+  if (spec.stage !== was) spec.bosses.forEach(b => b.area = 0);
+}
+
+function renderStageList() {
+  const fixed = spec.bosses.map(b => (monByEm[b.em] || {}).fixed).find(f => f);
+  $("allmaps").disabled = !!fixed;
+  if (fixed) { // (Dalamadur, Dah'ren Mohran, Lao-Shan Lung: their own map only)
+    spec.stage = fixed;
+    $("stage").innerHTML = `<option value="${fixed}" selected>${esc(stageName(fixed))}</option>`;
+    $("stage").disabled = true;
+    $("stagehint").textContent = `${(monByEm[spec.bosses[0].em] || {}).name || "This monster"} only works on this map.`;
+    $("stagehint").className = "hint";
+    return;
+  }
+  $("stage").disabled = false;
   const known = knownStages(), all = $("allmaps").checked;
   const list = D.stages.filter(s => all || known.includes(s.id));
   if (!all && !list.length) {
@@ -416,13 +843,15 @@ function renderAll() {
   $("qid").textContent = spec.id ? "Quest " + spec.id : "New";
   $("title").value = spec.title; $("client").value = spec.client; $("desc").value = spec.description; descHint();
   renderStars();
-  document.querySelectorAll("#objective button").forEach(b => b.className = b.dataset.v === spec.objective ? "on" : "");
-  renderMons(); renderStages();
+  document.querySelectorAll("#objective button").forEach(b => b.className = b.dataset.v === uiObjective() ? "on" : "");
+  renderArenaCard();
+  renderStages(); renderMons(); // (the map first: a monster's start areas are the map's)
   $("start").value = spec.start; $("small").checked = spec.small;
   $("minutes").value = spec.minutes; $("carts").value = spec.carts;
   $("req").innerHTML = reqOptions(spec.requirement); $("req2").innerHTML = reqOptions(spec.requirement2 || 0); reqHint();
   $("fee").value = spec.fee; $("reward").value = spec.reward; $("hrp").value = spec.hrp; rewardHint();
-  $("z0").value = spec.zako[0]; $("z1").value = spec.zako[1]; $("z2").value = spec.zako[2];
+  $("z0").value = spec.zako[0]; $("z1").value = spec.zako[1];
+  $("surprise").checked = !!spec.surprise;
   document.querySelectorAll(".card .bal").forEach(el => el.disabled = $("auto").checked);
   $("del").style.display = spec.id ? "" : "none";
   renderRewards();
@@ -434,24 +863,47 @@ async function applyAuto(rules) {
   const seq = ++autoSeq;
   const a = await api("/api/auto", { star: spec.star, objective: spec.objective, monsters: spec.bosses.map(b => b.em), carts: spec.carts });
   if (seq !== autoSeq) return;
+  const old = spec.bosses, takeSize = sizeReset || tierReset, enterMusou = tierReset && spec.star === MUSOU;
+  sizeReset = tierReset = false;
   if ($("auto").checked) {
-    spec.bosses = a.bosses.map((b, i) => Object.assign(b, { aura: spec.bosses[i] ? spec.bosses[i].aura : 0 }));
+    spec.bosses = a.bosses.map((b, i) => Object.assign(b, old[i] ? { aura: old[i].aura, hyper: !!old[i].hyper && old[i].em === b.em, enraged: !!old[i].enraged, area: old[i].area || 0, size: takeSize ? b.size : old[i].size, restore: old[i].restore } : { aura: 0, hyper: false, enraged: false, area: 0 }));
     spec.fee = a.fee; spec.reward = a.reward; spec.hrp = a.hrp; spec.zako = a.zako;
+  } else {
+    // the rows the maker doesn't show (other, difficulty, size variation, stamina) follow the balance anyway
+    old.forEach((b, i) => {
+      const n = a.bosses[i]; if (!n) return;
+      for (const k of ["oth", "diff", "sizeTbl", "stam"]) b[k] = n[k];
+      if (takeSize) b.size = n.size;
+      if (enterMusou) { b.hp = n.hp; b.atk = n.atk; } // (into Musou: its rows at their maximum, yours to change)
+    });
+    spec.zako[2] = a.zako[2];
   }
   if (rules) { spec.requirement = a.requirement; spec.start = a.start; }
-  renderAll();
+  renderAll(); // (an Arena quest is balanced as any other: the game's own Arena quests give their monsters far lower rows)
 }
 
 // a change of rank, objective or monsters: the balance follows (with Auto on), the map list too
 function changed(rules) {
   dirty = true;
-  if (spec.objective === "all") { while (spec.bosses.length < 2) spec.bosses.push(Object.assign({}, spec.bosses[0])); }
+  if (spec.objective === "all") {
+    while (spec.bosses.length < 2) spec.bosses.push(spec.bosses[0].em === KA ? blankBoss(nextMonster()) : Object.assign({}, spec.bosses[0]));
+    kaToEnd();
+  }
   else spec.bosses = spec.bosses.slice(0, 1);
+  if (spec.objective !== "huntathon") spec.bosses.forEach(b => b.restore = 1); // (restore is a Hunt-A-Thon's)
   renderAll();
   applyAuto(rules).catch(e => setMsg(e.message, "err"));
 }
 
-function blankBoss(em) { return { em, sub: 0, aura: 0, restore: 1, hp: 20, atk: 20, oth: 15, diff: 2, size: 100, sizeTbl: 2, stam: 1 }; }
+// another monster for the list: one not in it yet that lives on the quest's map (no Ahtal-Ka, no one-map monster)
+function nextMonster() {
+  const used = spec.bosses.map(b => b.em);
+  const next = D.monsters.find(m => !m.de && !used.includes(m.em) && m.em !== KA && !m.fixed && m.stages.includes(spec.stage))
+    || D.monsters.find(m => !m.de && !used.includes(m.em) && m.em !== KA && !m.fixed) || D.monsters[0];
+  return next.em;
+}
+
+function blankBoss(em) { return { em, sub: 0, aura: 0, hyper: false, enraged: false, area: 0, restore: 1, hp: 20, atk: 20, oth: 15, diff: 2, size: 100, sizeTbl: 2, stam: 1 }; }
 
 function newQuest() {
   if (dirty && !confirm("Leave this quest without saving?")) return;
@@ -459,7 +911,7 @@ function newQuest() {
   const first = D.monsters.find(m => !m.de && m.ranks.includes(1) && m.stages.length) || D.monsters[0];
   spec = { id: 0, star: 1, objective: "hunt", spawn: 0, stage: 0, start: 0, minutes: 50, carts: 3, requirement: 0, requirement2: 0,
     fee: 0, reward: 0, hrp: 0, bosses: [blankBoss(first.em)], small: true, zako: [0, 0, 0], title: "", client: "",
-    description: "", rewardFrom: 0 };
+    description: "", rewardFrom: 0, arena: 0, loadout: null, kills: 2, surprise: false };
   $("auto").checked = true;
   setMsg("");
   changed(true);
@@ -472,7 +924,12 @@ async function openQuest(id) {
     spec = await api("/api/quest?id=" + id);
     origStar = spec.star;
     spec.rewardFrom = spec.rewardFrom || 0;
+    spec.arena = spec.arena || 0;
+    spec.loadout = spec.loadout || null;
+    spec.kills = spec.kills || 2; spec.surprise = !!spec.surprise;
+    curSet = 0;
     $("auto").checked = false;
+    $("allmaps").checked = !!spec.stage && !knownStages().includes(spec.stage); // (its map kept, in the list or not)
     dirty = false;
     setMsg("");
     renderAll();
@@ -482,10 +939,16 @@ async function openQuest(id) {
 function readForm() {
   spec.title = $("title").value; spec.client = $("client").value; spec.description = $("desc").value;
   spec.start = +$("start").value; spec.small = $("small").checked;
-  spec.minutes = +$("minutes").value; spec.carts = +$("carts").value; spec.requirement = +$("req").value;
+  // (a number past its range: the range's end, shown in its box at once)
+  spec.minutes = clampInt($("minutes").value, 1, 99, spec.minutes); spec.carts = clampInt($("carts").value, 1, 255, spec.carts);
+  $("minutes").value = spec.minutes; $("carts").value = spec.carts;
+  spec.requirement = +$("req").value;
   spec.requirement2 = +$("req2").value;
-  spec.fee = +$("fee").value; spec.reward = +$("reward").value; spec.hrp = +$("hrp").value;
-  spec.zako = [+$("z0").value, +$("z1").value, +$("z2").value];
+  spec.fee = clampInt($("fee").value, 0, 999999, spec.fee); spec.reward = clampInt($("reward").value, 0, 9999999, spec.reward);
+  spec.hrp = clampInt($("hrp").value, 0, 99999, spec.hrp);
+  $("fee").value = spec.fee; $("reward").value = spec.reward; $("hrp").value = spec.hrp;
+  spec.zako = [clampRow($("z0").value, spec.zako[0]), clampRow($("z1").value, spec.zako[1]), spec.zako[2]];
+  $("z0").value = spec.zako[0]; $("z1").value = spec.zako[1];
   spec.stage = +$("stage").value || 0;
   spec.rewardFrom = +$("rewardfrom").value || 0;
   if (spec.objective === "all") spec.spawn = +$("spawn").value;
@@ -525,15 +988,33 @@ function wire() {
   $("title").oninput = () => { spec.title = $("title").value; dirty = true; };
   $("client").oninput = () => { spec.client = $("client").value; dirty = true; };
   $("desc").oninput = () => { spec.description = $("desc").value; dirty = true; descHint(); };
-  document.querySelectorAll("#objective button").forEach(b => b.onclick = () => { spec.objective = b.dataset.v; changed(true); });
-  $("addmon").onclick = () => { const used = spec.bosses.map(b => b.em);
-    const next = D.monsters.find(m => !m.de && !used.includes(m.em) && m.stages.includes(spec.stage)) || D.monsters[0];
-    spec.bosses.push(blankBoss(next.em)); changed(false); };
+  document.querySelectorAll("#objective button").forEach(b => b.onclick = () => {
+    readForm();
+    const one = spec.bosses.map(x => monByEm[x.em]).find(m => m && m.fixed);
+    if (b.dataset.v === "all" && one) { setMsg(`${one.name} can only be the one target of a quest.`, "err"); return; }
+    if (b.dataset.v === "huntathon" && one) { setMsg(`${one.name} can't be a Hunt-A-Thon monster.`, "err"); return; }
+    if (b.dataset.v === "arena") {
+      if (spec.arena) return;
+      if (D.arenaError || D.gearError) { setMsg(D.arenaError || D.gearError, "err"); return; }
+      spec.objective = "hunt"; spec.arena = 1; spec.loadout = null; curSet = 0;
+    } else {
+      if (b.dataset.v === "huntathon" && spec.objective !== "huntathon") { // (the game's own count is 10; 99 by default here)
+        spec.bosses[0].restore = MAX_RESTORE; spec.kills = spec.kills || 2;
+      }
+      spec.objective = b.dataset.v; spec.arena = 0; spec.loadout = null;
+    }
+    changed(true);
+  });
+  $("addmon").onclick = () => { spec.bosses.push(blankBoss(nextMonster())); changed(false); };
   $("spawn").onchange = () => { spec.spawn = +$("spawn").value; dirty = true; };
-  $("stage").onchange = () => { spec.stage = +$("stage").value; dirty = true; renderStages(); };
-  $("allmaps").onchange = renderStages;
+  $("surprise").onchange = () => { spec.surprise = $("surprise").checked; dirty = true; };
+  $("setedit").addEventListener("change", onSetChange);
+  $("grades").addEventListener("change", onGrade);
+  $("settabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { curSet = +b.dataset.set; renderArenaCard(); } });
+  $("stage").onchange = () => { spec.stage = +$("stage").value; dirty = true; spec.bosses.forEach(b => b.area = 0); renderStages(); renderMons(); };
+  $("allmaps").onchange = () => { renderStages(); renderMons(); };
   $("auto").onchange = () => { if ($("auto").checked) changed(false); else renderAll(); };
-  ["start", "small", "minutes", "carts", "req", "req2", "fee", "reward", "hrp", "z0", "z1", "z2", "rewardfrom"].forEach(id =>
+  ["start", "small", "minutes", "carts", "req", "req2", "fee", "reward", "hrp", "z0", "z1", "rewardfrom"].forEach(id =>
     $(id).addEventListener("change", () => { dirty = true; readForm(); }));
   $("req").addEventListener("change", reqHint); $("req2").addEventListener("change", reqHint);
   $("reward").addEventListener("input", rewardHint);

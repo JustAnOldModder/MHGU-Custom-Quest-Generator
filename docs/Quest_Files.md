@@ -12,6 +12,9 @@ it. Paths are under the mod's `romfs/nativeNX`. `<ID>` is the 7-digit quest ID.
 | `loc/quest/questData/questData_<ID>.ext` | the game's quest list loader | a copy of the archive's questData: the boards and lists read it |
 | `loc/quest/questLink/questLink_<ID>.qdl` | | a copy of the archive's questLink, as DE writes it |
 | `<lang>/quest/questData/questData_<ID>_<lang>.gmd` (7) | | copies of the archive's texts (eng, fre, ger, ita, spa, chT, chS), as DE writes them |
+| `loc/arc/quest/q<ID>.ace` | the plugin | an Arena quest's loadouts (section 11; 1.5) |
+| `loc/arc/quest/q<ID>.sur` | the plugin | a Surprise quest's archive as the other hunters get it online (section 13; 1.5) |
+| `<lang>/quest/questData/questData_<ID>_<lang>_hidden.gmd` (7) | the plugin | a Surprise quest's texts as the others see them (1.5) |
 
 The loose copies are the ones DE writes for its own quests. They must match the archive (`verify.py` checks it).
 The map names in this file are the game's own short names.
@@ -35,7 +38,7 @@ ninth from the end):
 | `0x1bbfd18e` | questData |
 | `0x00e0bb1c` | questLink |
 | `0x242bb29a` | text (GMD) |
-| `0x2553701d` | `quest\boss\setEmMain\<name>`: a boss spawn set (32 bytes) |
+| `0x2553701d` | `quest\boss\setEmMain\<name>`: a boss spawn set (32 bytes, section 12) |
 | `0x32ca92f8` | `quest\zako\emSetList\<name>`: a small monster list |
 | `0x5b3c302d` | `quest\rem\<name>`: a reward table (184 bytes) |
 | `0x54539aee` | `quest\supp\<name>`: a supply box |
@@ -50,7 +53,7 @@ base quest's value (`Maker.md` 6).
 |---|---|---|---|
 | `+0x00` | 12 | header `00 00 'K' 'C'`, u32 1, u32 0 | kept |
 | `+0x0C` | u32 | quest ID | the ID |
-| `+0x10` | u8 | quest type: 0 hunt, 1 slay, 2 capture, 3 gather, 4 hunt-a-thon, 5 multi-monster | 0, 1 or 5 |
+| `+0x10` | u8 | quest type: 0 hunt, 1 slay, 2 capture, 3 gather, 4 hunt-a-thon, 5 multi-monster | 0, 1, 2, 4 or 5 |
 | `+0x11` | u8 | board (10 = the Hub) | 10 |
 | `+0x12` | s8 | star: 1-7 Hub, 11-14 G1-G4, 101+ Special Permit levels (116 = EX) | the star |
 | `+0x13` | u8 | rank tier: 1 Low, 3 High, 5 G (main `0x3a8d68`) | from the star |
@@ -58,17 +61,17 @@ base quest's value (`Maker.md` 6).
 | `+0x15` | u8 | start: 0 base camp, 1 random | |
 | `+0x16` | u8 | time limit, minutes | |
 | `+0x17` | u8 | faints | |
-| `+0x18` | u8 | arena gear set (0 = the hunter's own gear) | 0 |
+| `+0x18` | u8 | arena gear set (0 = the hunter's own gear) | 0 (an Arena quest's loadouts are the plugin's: section 11) |
 | `+0x19` | u8 | music | kept |
 | `+0x1A` | u8 | requirement 1 (section 6) | |
 | `+0x1B` | u8 | requirement 2 | |
 | `+0x1C` | u8 | 0 = both requirements must be met, 1 = either (main `0x3a3514`); 0 in every game quest | 0 |
-| `+0x1D` | u8 | clear type (1 = both objectives) | 0 |
+| `+0x1D` | u8 | clear rule: 0 objective 1, 1 both objectives, 2 either (table main `0x162a75a`) | 0; 2 in a Hunt-A-Thon and in a Hunt all quest with Ahtal-Ka |
 | `+0x1E` | u8 | repel condition (25 in the game's "...or repel it" quests) | 0 |
-| `+0x1F` | u8 | objective 1: 1 hunt, 2 capture, 3 all large monsters, 4 slay a number of small monsters, ... | 1 or 3 |
+| `+0x1F` | u8 | objective 1: 1 hunt, 2 capture, 3 all large monsters, 4 slay a number of small monsters, 5 deliver, 7 deliver a Paw Pass Ticket, ... | 1, 2, 3 or 7 |
 | `+0x20` | u16 | objective 1's monster | the target |
 | `+0x22` | u16 | objective 1's count | 1 |
-| `+0x24` | 5 | objective 2 (u8 type, u16 monster, u16 count) | 0 |
+| `+0x24` | 5 | objective 2 (u8 type, u16 monster, u16 count) | 0; a Hunt-A-Thon's hunt of its monster (count = its restore); in Hunt all, hunt Ahtal-Ka x1 |
 | `+0x29` | 5 | subquest (u8 type, u16, u16) | 0 |
 | `+0x2E` | 3 | gathering levels | the base quest's for the rank |
 | `+0x31` | u32 | contract fee | |
@@ -76,12 +79,12 @@ base quest's value (`Maker.md` 6).
 | `+0x39` | u32 | reward | a multiple of 100 z x faints |
 | `+0x3D` | u32 | subquest reward | 0 |
 | `+0x41` | u32 | Wycademy points | from the reward |
-| `+0x45` | u32 | (unknown) | kept |
+| `+0x45` | u32 | mFailedRemVillagePoint (the Wycademy points of a failed quest): 0 in every game quest | the monster options: bit 2 k = Always Enraged of boss k (1.5); 0 without |
 | `+0x49` | u32 | subquest Wycademy points | 0 |
 | `+0x4D` | u32 | HR points | |
 | `+0x51` | u32 | subquest HR points | 0 |
 | `+0x55` | 3 | extra reward draws | new: 0 |
-| `+0x58` | 12 | 2 supply deliveries, {u8 label, u8 type, u16 monster, u16 count} | new: the first 1 and 1, the second 4 and 4, the rest 0 |
+| `+0x58` | 12 | 2 supply deliveries, {u8 label, u8 type, u16 monster, u16 count} | new: the first 1 and 1, the second 4 and 4, the rest 0; a Hunt-A-Thon's second: label 2, type 2 (that many hunted), its monster, the kills |
 | `+0x64` | 65 | 5 boss records of 13 bytes (section 4) | the monsters |
 | `+0xA5` | 3 | small monsters' HP, attack and other rows | |
 | `+0xA8` | 10 | small monster set conditions (2 x 5) | new: 0 |
@@ -94,6 +97,11 @@ base quest's value (`Maker.md` 6).
 | `+0x16B` | u32 | set by the Hub's special boards only | 0 |
 | `+0x16F` | u16 | flags: bit 0 urgent quest, bit 3 key quest | new: 0x300 |
 
+**The hunt-all objective** (objective 3; the kill tally main `0x3a75c8`, its branch at `0x3a7afc`) is done when every
+boss slot that spawned (quest `+0x12d8 + 16 i`) has its kill bit and as many slots spawned as the quest has bosses
+(loader entries `+0x1324 + 36 k`). A spawn order's next group comes in when no boss is left on the map
+(`Maker.md` 6). A boss that never falls (Ahtal-Neset) keeps both from happening: `Maker.md` 12.
+
 **The faint rule.** At quest start the game sets the faint limit to the faints, the penalty to reward / faints
 (rounded down), and the limit to faints + 1 when reward / penalty leaves a remainder (main `0x3abc00`; 0 when the
 reward is less than the faints). So a reward must be a multiple of the faint count, as every game quest's is.
@@ -104,7 +112,7 @@ reward is less than the faints). So a reward must be a multiple of the faint cou
 |---|---|
 | `+0` | u16 monster ID: variant << 8 \| number (0x139 = em057 variant 1, Stygian Zinogre) |
 | `+2` | subtype (for Deviants, the AI tier: 0, 1, 2) |
-| `+3` | aura (1 = Hyper) |
+| `+3` | aura (mAuraType): 1 = Hyper (the game loads Hyper files only for 1); 6 = Bloodbath Diablos in its last stage from the start (the maker's Always Enraged) |
 | `+4` | restore |
 | `+5` | HP row of `em_nando_tbl` |
 | `+6` | attack row |
@@ -156,6 +164,9 @@ quests.
 kept for the quest's slot: another serial means another quest, whose clear and NEW marks start over. A quest
 without the file has serial 0 (the bundled EX hunts).
 
+Since 1.5 the maker adds `CQT1` and a u32 tier: 117 for Musou, else 0 (the game sees a Musou quest as EX, star 116).
+The plugin reads only the first 8 bytes.
+
 ## 8. The flags file (`custom_quest_flags.bin`)
 
 In the save folder (the game's savedata). Little endian:
@@ -166,6 +177,7 @@ In the save folder (the game's savedata). Little endian:
 | records | u32 | number of hunter records, 16 at most |
 | per record | 208 | 32-byte key (the hunter's name, UTF-16, zero padded), 88 bytes of cleared bits, 88 bytes of NEW-seen bits (bit k = slot k) |
 | serials | 700 x u32 | per slot, the serial of the quest its bits belong to |
+| Arena part (1.5) | | `CQX1`, then per record the bytes 88-99 of both bit maps (slots 700-799), then 100 serials. Build 20 reads the file up to here and drops this part when it writes |
 
 ## 9. The bundled quests
 
@@ -207,3 +219,40 @@ What the plugin hands the game for one of our quests, and what the game sends to
 
 0x1C00 bytes in all (the game's buffer and network message). The plugin builds it from the quest's archive each
 time the quest is picked; the maker warns when a quest wouldn't fit.
+
+## 11. Arena loadouts (`q<ID>.ace`, 1.5)
+
+| Part | Size | What |
+|---|---|---|
+| magic | 4 | `CQAE` |
+| version | u32 | 1 |
+| source | u32 | 0 (a game Arena quest the loadouts came from, in test builds) |
+| size | u32 | the entry's size |
+| entry | 942 | `cAcPlayerEquip` as the game's `ac_pl_equip` holds it (read by main `0x346544`) |
+| slots | 4 + 5 | `CQAX` and the five talismans' real slot counts |
+
+The entry: u32 quest ID, a byte (2), the grades' time limits (3 u32, seconds) and points (3 u32), 5 loadouts of 182
+bytes, 3 bytes. A loadout: weapon type, level, u16 weapon, 3 u16 decorations, the bowgun's attachments, the style,
+3 u16 Hunter Arts, 14 bytes (the talisman's skills and points; the kinsect's type, level, power, speed and stamina,
+each + 1), 5 armor pieces {u16 series, level, 3 u16 decorations}, the talisman {u16 name, level, 3 u16
+decorations}, 24 pouch slots {u16 item, count}, 8 ammo or coating slots. The game gives an Arena talisman 3 slots
+(main `0x3c1ce0`), so its real slots are kept after the entry; the plugin reads only the entry.
+
+## 12. Spawn files (`quest\boss\setEmMain\<name>`)
+
+32 bytes: f32 1.0, u32 1 (one point), u32 start state, u32 area (the game's own area numbers), f32 angle in degrees,
+f32 x, y, z. The game's quests use 488 of them (547 with DE's); 33 have a start state other than 0, nearly all for
+the second monster of a two-monster quest (probably asleep). A boss uses the file named in its questLink slot.
+
+The maker names the game's (or DE's) own files, which it copies into the archive. One kind is its own: when a chosen
+start area's point has a start state other than 0, the quest gets a copy with state 0, `b_q<ID>_<k>` (k the boss),
+in its archive (1.5, `Maker.md` 12). The game builds a resource's path from its folder and the questLink's name
+(main `0x232300`, `0x3c3dd0`), so any name the archive holds works, as the quest's own supply table
+`supp_<ID>` does (capture quests and Hunt-A-Thons).
+
+## 13. The Surprise copy (`q<ID>.sur`, 1.5)
+
+The quest's archive with two changes: the questData's board icons are all 42 (the game's ? icon) and the 7 texts
+have the objective without the monster's name (Hunt-A-Thon: the objective and failure lines). The loose
+`..._hidden.gmd` files hold the same texts; the plugin puts them in the quest's data message online
+(`Plugin.md` 13).

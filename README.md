@@ -14,18 +14,25 @@ stats from the game's own quests.
 ## Features
 
 - A Custom Quest tab after Event in the Hub's Low Rank, High Rank and G Rank quests, in the starter Hub and in the
-  Hunters' Pub, with up to 200 Low / High Rank and 500 G Rank quests.
+  Hunters' Pub, with up to 200 Low / High Rank, 500 G Rank and 100 Arena quests.
 - Clear check marks and NEW marks for each hunter on the save.
-- Ranks 1-3 stars (Low), 4-7 stars (High), G1-G4 and EX. EX is above G4 and is balanced like the game's EX Deviant
-  quests.
-- Hunt a target, with up to four other monsters on the map, or hunt all large monsters (2 to 5, arena style, with the
-  game's spawn orders). A monster that can't be captured, such as an Elder Dragon, gets a Slay quest, as in the game.
+- Ranks 1-3 stars (Low), 4-7 stars (High), G1-G4, EX and Musou. EX is above G4 and is balanced like the game's EX
+  Deviant quests; Musou is EX with every monster's HP and attack at the top of the game's table and gold crown sizes.
+- Objectives:
+  - Hunt a target (a Slay quest for a monster that can't be captured, as in the game);
+  - Capture a target, with capture supplies in the box;
+  - Hunt all large monsters: 2 to 5, with the game's spawn orders;
+  - Hunt-A-Thon: one monster up to 99 times, a Paw Pass Ticket after the kills you choose.
+- Arena quests: five fixed loadouts made from scratch in a gear editor (weapon, armor, decorations, talisman, style,
+  Hunter Arts, pouch, ammo, kinsect), with grade times and points.
+- Per monster: Hyper (where the game has it), Always Enraged (Bloodbath Diablos starts in its last, all-red stage),
+  the area where it starts, and its size.
+- Surprise quests: online, the other hunters see a ? icon and the objective without the monster's name.
 - Monsters and maps of the base game and of [MHGU Definitive Edition](https://github.com/Scrimas/MHGU-Definitive-Edition)
-  when it is installed.
+  when it is installed. Ahtal-Ka works on any map: the maker adds Ahtal-Neset, as the game's own quests have it.
 - Up to two requirements from the game's own list: Hunter Rank, a weapon type, Blademasters or Gunners only, a
   Hunting Style, No armor/talismans, On-site items only, No Prowlers, a player limit and more.
-- Online: only the host needs the mod.
-- Comes with 18 EX hunts, one for each Deviant.
+- Online: only the host needs the mod (Always Enraged excepted, see below).
 
 ## Requirements
 
@@ -36,8 +43,12 @@ stats from the game's own quests.
 
 ## Install
 
-1. Download `Custom_Quest_1.4.zip` from the [releases](../../releases/latest).
+1. Download `Custom_Quest_1.5.zip` from the [releases](../../releases/latest).
 2. Put its `Custom Quest` folder in `MHGURecomp\mods\`.
+
+Updating from 1.4: copy the new folder over the old one. Your quests stay: the 1.5 zip holds no quests. The 18 EX
+Deviant hunts that came with 1.4 stay as they are; to get them on a new install, take them from
+[1.4's zip](../../releases/tag/v1.4).
 
 ## Making quests
 
@@ -53,7 +64,9 @@ in the release has more notes.
 
 ## Online
 
-- Only the host needs this mod: friends without it can join and play the quest.
+- Only the host needs this mod: friends without it can join and play the quest, Arena and Surprise quests included.
+- Always Enraged: all players need the mod to ensure it works properly. The quest can still be played online, but
+  the monster may not stay enraged for everyone.
 - A quest with a DE monster needs MHGU Definitive Edition for the host and for every friend who joins, all on the
   same DE release.
 - MHGURecomp's multiplayer HP setting is the hub host's.
@@ -66,8 +79,9 @@ If you make other quest mods, these are the IDs this one uses:
 |---|---|
 | Low and High Rank | 1090000-1090199 |
 | G Rank | 1080000-1080199, 1070000-1070199, 1060000-1060099 |
+| Arena (any rank) | 1020100-1020199 |
 
-The bundled EX hunts are 1080000-1080017.
+The EX hunts that came with 1.4 are 1080000-1080017.
 
 ## Building
 
@@ -80,7 +94,7 @@ the release.
 |---|---|
 | `plugin/` | the Forge plugin `cq.nro` (Rust) |
 | `maker/` | Custom Quest Maker (Go) |
-| `mod/` | the release's fixed files: its `README.txt` and the bundled quests |
+| `mod/` | the release's `README.txt`, and the 18 EX hunts that came with 1.4 (`./package.sh --with-quests` adds them) |
 | `tools/` | Python scripts to read and check quest files, and the scripts used to study the game's code |
 | `docs/` | how everything works |
 
