@@ -6,7 +6,7 @@ Custom Quest Maker, a desktop program that makes the quests for that tab.
 
 These files say how the mod works, which problems came up while it was made, how each was fixed, and what the
 final files are. Every build was tested in game by the author, JustAnOldHunter, with a friend for the online tests.
-All work was done in December 2026.
+All work was done in December 2026: 1.4 on the 23rd, 1.5 on the 24th.
 
 ## The setup
 
@@ -20,33 +20,45 @@ All work was done in December 2026.
 Addresses: "main `0x...`" is an offset from the start of the game's code (main sits at `0x00200000` in
 MHGURecomp's logs). The plugin's hooks are given as these offsets.
 
-## The final files: Custom Quest 1.4
+## The final files: Custom Quest 1.5
+
+| File | MD5 | What |
+|---|---|---|
+| `Custom_Quest_1.5.zip` | `e80146aa583312ea10bfccf9a9f1c2bb` | the release, as published |
+| `Custom Quest/romfs/nativeNX/plugins/cq.nro` | `0b25e25ebd5d2dd2d74e7251797d22f6` | the plugin, build 31 |
+| `Custom Quest/Custom Quest Maker.exe` | `f27dc7198a5cfb6d1ee0ed99d3a62610` | the maker, version 1.5 |
+| `Custom Quest/README.txt` | `63d19df5831272d1fc93e0b6d5cc462c` | install and use |
+| `Custom Quest/LICENSE.txt` | `2aa98ceea44a9b9d843f080794dd259c` | the MIT license |
+| `Custom Quest/THIRD_PARTY_NOTICES.txt` | `3d175def9ac61ef69ea0a4f1187bcbc7` | the licenses of the code from other projects in the two programs |
+
+The release holds no quests, so that copying it over 1.4 keeps everyone's own (the author's request). The 18 EX
+hunts that came with 1.4 are in `mod/romfs` (`Quest_Files.md` 9); `package.sh --with-quests` puts them in.
+
+The plugin is build 30 (test 16's) with its version line changed ("1.5" for "1.5 test"); the maker is test 16 with
+"Usual" taken out of the start area list (the usual area is shown selected instead) and its version set to 1.5. The
+last builds tested in game were plugin build 29 and maker test 15; test 16's changes (Ahtal-Ka in Hunt all large
+monsters, Always Swimming taken out) were released without an in-game test, at the author's word. Both programs
+were built from this repository's source (`package.sh`): the same plugin and maker, byte for byte.
+
+Install: put the `Custom Quest` folder in `MHGURecomp\mods\`. Nothing else is needed: the plugin loads from the
+mod's romfs, and the quests are files next to it.
+
+### Custom Quest 1.4
 
 | File | MD5 | What |
 |---|---|---|
 | `Custom_Quest_1.4.zip` | `9bafc9a2a04aa1c27344f284a2ffdef7` | the release, as published |
 | `Custom Quest/romfs/nativeNX/plugins/cq.nro` | `37ee73357b5e0df0890bc864e40cb12e` | the plugin, build 20 |
 | `Custom Quest/Custom Quest Maker.exe` | `f92e5ceaa1c802125246bb70a5e5740f` | the maker, version 1.4 |
-| `Custom Quest/README.txt` | `ef6ab289915b2733fb9b57a8e004f969` | install and use |
-| `Custom Quest/LICENSE.txt` | `2aa98ceea44a9b9d843f080794dd259c` | the MIT license |
-| `Custom Quest/THIRD_PARTY_NOTICES.txt` | `3d175def9ac61ef69ea0a4f1187bcbc7` | the licenses of the code from other projects in the two programs |
 | `Custom Quest/romfs/nativeNX/...` (180 files) | `Quest_Files.md` 9 | 18 EX hunts, one per Deviant |
-
-The release is test 23, the last build tested in game, with three differences: the README names the project and its
-license, `LICENSE.txt` and `THIRD_PARTY_NOTICES.txt` were added, and the maker was rebuilt after comment-only edits to
-its source, so that the published source builds it byte for byte. The maker's code is the same as test 23's
-(`37c9f566...`); only Go's build ID at the start of the file differs. The plugin is test 23's, byte for byte.
-
-Install: put the `Custom Quest` folder in `MHGURecomp\mods\`. Nothing else is needed: the plugin loads from the
-mod's romfs, and the quests are files next to it.
 
 ## The documents
 
 | File | What |
 |---|---|
-| `Plugin.md` | the plugin: the tab, the quest list, clears and NEW marks, online play, every hook |
-| `Maker.md` | Custom Quest Maker: where it finds things, how it balances, how it builds a quest, its start-up fixes |
-| `Quest_Files.md` | the files of a quest: archive, questData fields, questLink, texts, serial, the flags file, the online image |
+| `Plugin.md` | the plugin: the tab, the quest list, clears and NEW marks, online play, Arena and Surprise quests, Always Enraged, every hook |
+| `Maker.md` | Custom Quest Maker: where it finds things, how it balances, how it builds a quest, its start-up fixes, the 1.5 additions |
+| `Quest_Files.md` | the files of a quest: archive, questData fields, questLink, spawn files, texts, serial, Arena loadouts, the Surprise copy, the flags file, the online image |
 | `History.md` | every test build, what was found, why, and how it was fixed |
 
 ## Every problem, and where it was fixed
@@ -69,6 +81,14 @@ mod's romfs, and the quests are files next to it.
 | No multiplayer HP bonus in a friend's hub | not the mod: MHGURecomp uses the hub host's setting, `History.md` 9 |
 | Hunt and Slay quests played the same | maker 1.4, `History.md` 9 |
 | A quest with 9 faints gave 10 | maker 1.4, `History.md` 9 |
+| Arena quests: no grade at the end | plugin build 22, `History.md` 11 |
+| Arena quests: the monsters too weak (the game's Arena rows) | maker 1.5 test 3, `History.md` 11 |
+| A Surprise quest failed to start online ("Quest initiation failed") | plugin build 24, `History.md` 11 |
+| A Surprise quest showed the monster's name to the others | plugin build 25, maker test 10, `History.md` 11 |
+| Always Enraged did nothing on Bloodbath Diablos and Soulseer Mizutsune | plugin build 28, `History.md` 11 |
+| Hyper could not go with Always Enraged | plugin build 29, maker test 14, `History.md` 11 |
+| Ahtal-Ka did not work, on its own map either | maker test 13 (Ahtal-Neset added), `History.md` 11 |
+| A Hunt all quest with Ahtal-Ka could never end | maker test 16, `History.md` 11 |
 
 ## Numbers the mod uses
 
@@ -76,9 +96,10 @@ mod's romfs, and the quests are files next to it.
 |---|---|
 | Quest IDs, Low and High Rank | 1090000-1090199 (slots 0-199) |
 | Quest IDs, G Rank | 1080000-1080199, 1070000-1070199, 1060000-1060099 (slots 200-699) |
-| The bundled EX hunts | 1080000-1080017 |
+| Quest IDs, Arena (any rank) | 1020100-1020199 (slots 700-799) |
+| The EX hunts of 1.4 | 1080000-1080017 |
 | Old IDs (moved to the new ones by the maker) | 10800-10999, 11500-11999 (Hub IDs, up to test 21), 1190000-1190499 (test 21) |
-| Quest list places | 2048 + slot (2048-2747) |
+| Quest list places | 2048 + slot (2048-2847) |
 | Counter tabs | the Hub's 8, 9 and 10 (star codes 7, 8, 9), which have no board in either Hub |
 | Save file | `custom_quest_flags.bin` in the save folder |
 | Online image | 0x1C00 bytes (7168): 8 bytes of header and the packed quest archive |
@@ -88,7 +109,7 @@ The game, DE and the SDK use none of these quest IDs: the game's event quests ar
 
 ## Limits and things left open
 
-- At most 200 Low / High Rank quests and 500 G Rank quests.
+- At most 200 Low / High Rank quests, 500 G Rank quests and 100 Arena quests.
 - To be shared online a quest's packed archive must fit in 7160 bytes. Text is most of it; the maker warns.
 - Clears and NEW marks are kept per hunter name: two hunters with the same name share them. The file keeps 16
   hunters; a 17th replaces the first one in it.
@@ -99,6 +120,12 @@ The game, DE and the SDK use none of these quest IDs: the game's event quests ar
 - DE monsters are placed by their own ID. They play on the maps where DE's own quests have them, or on any map
   with a warning. DE's quest-bound features (its stage aliases, stand-in swaps) belong to DE's own quests only.
 - Online, every player needs the same DE release for a quest with a DE monster.
+- Always Enraged is the plugin's: each game runs it for the monsters it runs, so online it holds for everyone only
+  when everyone has the mod. Hyper and the start area are the game's own and need nothing.
+- A start area without a * is another monster's spawn point in that area: a big monster may start in a tight spot.
+  Only areas where the game's quests start some large monster are offered.
+- In a Hunt all quest, Ahtal-Ka and Ahtal-Neset come in last, together, and the quest ends when Ahtal-Ka falls.
+- The plugin knows the Arena results of its own quests only: no best times are kept for them.
 - The bundled EX hunts have no serial file (`Quest_Files.md` 7): their clears are kept since before serials.
 - Snowbaron EX's text files count a trailing NUL in their internal name's length (18 for 17 characters). It came
   with the old pack and is harmless.
@@ -109,11 +136,11 @@ The game, DE and the SDK use none of these quest IDs: the game's event quests ar
 |---|---|
 | `plugin/` | the Rust project of `cq.nro` |
 | `maker/` | the Go source of `Custom Quest Maker.exe` |
-| `mod/` | the release's fixed files: `README.txt` and the bundled quests (`romfs/nativeNX`) |
+| `mod/` | the release's `README.txt`, and the 18 EX hunts that came with 1.4 (`romfs/nativeNX`; not in the 1.5 zip) |
 | `tools/quest/` | `qd.py` (questData reader), `verify.py` (checks quest archives and their loose copies), `fixplus.py` (adds a missing `questPlus_0000`) |
 | `tools/research/` | the static analysis scripts used on the game's code: `armdis.py`, `xref.py` (callers), `ann.py` (disassembly with literals), `dataref.py` (code that takes a data address) |
 | `tools/history/` | one-time scripts: `clonequest.py` (the test quests of builds 1-15), `migrate_old.py` (the old pack's Deviant quests to 11500-11517) |
-| `package.sh` | builds both programs and puts the release zip together in `dist/` |
+| `package.sh` | builds both programs and puts the release zip together in `dist/` (`--with-quests` adds the EX hunts) |
 
 Building:
 

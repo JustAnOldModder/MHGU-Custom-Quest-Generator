@@ -18,12 +18,18 @@ type MonInfo struct {
 	Icon    int    `json:"icon"`
 	HyperOK bool   `json:"hyperOK"` // the game has it Hyper
 	Deviant bool   `json:"deviant"`
+	Fixed   int    `json:"fixed,omitempty"`     // the only map it works on (fixedStage)
+	NoCap   bool   `json:"noCapture,omitempty"` // the game never captures it (only Slay quests)
 }
 
 type StageInfo struct {
 	ID     int    `json:"id"`
 	Name   string `json:"name"`
 	Quests int    `json:"quests"`
+	// start areas (areas.go): the map's areas with a spawn point, per monster its usual one and its own ones
+	Areas []int         `json:"areas"`
+	Usual map[int]int   `json:"usual"`
+	Own   map[int][]int `json:"own"`
 }
 
 type starData struct {
@@ -52,6 +58,7 @@ type Catalog struct {
 	rewards  map[[2]int][]rewardSrc   // (em, rank tier) -> quests with that target
 	sets     map[int]map[int][]string // stage -> em -> setEmMain names (game quests)
 	setsAny  map[int][]string         // stage -> every setEmMain name used there
+	setPt    map[string]setPoint      // setEmMain name -> its area and state (areas.go)
 	esl      map[[2]int][]*QuestRec   // (stage, rank tier) -> game quests with small monsters there
 	plus     map[int][]string         // stage -> questPlus numbers
 	standin  map[int]int              // DE em -> the GU monster its quests' boss record holds
@@ -59,8 +66,10 @@ type Catalog struct {
 	multiQ   []multiRec               // the Hub's multi-monster quests
 	subOf    map[int]int              // em -> the boss subtype the game's quests give it most
 	nando    [][8]float32
-	huntN    map[int]int // em -> the game's / DE's regular one-target quests of type Hunt (0)
-	slayN    map[int]int //        and of type Slay (1); a monster with Slay quests only cannot be captured
+	sizes    map[int][6]float32 // em_size_scale_data by registry index
+	capSupp  map[int][]string   // rank tier -> the supply tables of the game's capture quests
+	huntN    map[int]int        // em -> the game's / DE's regular one-target quests of type Hunt (0)
+	slayN    map[int]int        //        and of type Slay (1); a monster with Slay quests only cannot be captured
 }
 
 type multiRec struct {
@@ -74,6 +83,62 @@ const exStar = 116
 
 // a Special Permit EX quest of the game (board 11): the reference for the EX tier
 func exPermit(q *QD) bool { return q.Star() == exStar && q.u8(0x11) == 11 }
+
+// the Musou tier, the maker's own above EX: an EX quest (the game's star 116: its board, its EX title colour) whose
+// monsters' HP and attack rows are balanced at the table's last (140), and with the largest size of a gold crown by
+// default. The maker's code for it is 117: saved as 116, the tier kept in the quest's .cqid file (maker.savedTier).
+const musouStar = 117
+
+// the star the game gets
+func gameStar(star int) int {
+	if star == musouStar {
+		return exStar
+	}
+	return star
+}
+
+// (maker 1.5 test 8, before the tier was saved: a quest of the game's star 116 whose every monster has the HP and attack
+// rows at the last was a Musou one)
+func musouQuest(q *QD) bool {
+	bs := q.Bosses()
+	if q.Star() != exStar || len(bs) == 0 {
+		return false
+	}
+	for _, b := range bs {
+		if b.HP != maxRow || b.Atk != maxRow {
+			return false
+		}
+	}
+	return true
+}
+
+// the star the maker shows: Musou for such an EX quest
+func shownStar(q *QD) int {
+	if musouQuest(q) {
+		return musouStar
+	}
+	return q.Star()
+}
+
+// a size that is always a gold crown: the monster's largest in the game's quests (em_size_scale_data's quest
+// maximum, at or above its gold crown: 125 % for most, 110 % for Deviants), a DE monster's from the monster it
+// stands in for (else 125 %); 100 for a monster that has no crowns (Akantor, Ukanlos, Alatreon, Amatsu...)
+func (c *Catalog) goldSize(em int) int {
+	idx, ok := emRegistry[em]
+	if !ok {
+		if s, ok2 := c.standin[em]; ok2 {
+			idx, ok = emRegistry[s]
+		}
+	}
+	if !ok {
+		return 125
+	}
+	r, ok := c.sizes[idx]
+	if !ok || r[3] <= 0 || r[5] < r[3] {
+		return 100
+	}
+	return int(math.Round(float64(r[5]) * 100))
+}
 
 func rankOfStar(star int) int {
 	switch {
@@ -150,7 +215,8 @@ func buildCatalog(ix *Index, names *Names) *Catalog {
 		multi: map[int]*starData{}, perMon: map[[2]int][]Boss{}, rewards: map[[2]int][]rewardSrc{},
 		sets: map[int]map[int][]string{}, setsAny: map[int][]string{}, esl: map[[2]int][]*QuestRec{},
 		plus: map[int][]string{}, standin: map[int]int{}, icons: map[[2]int]map[int]int{}, nando: names.Nando,
-		huntN: map[int]int{}, slayN: map[int]int{}}
+		sizes: names.Sizes,
+		huntN: map[int]int{}, slayN: map[int]int{}, capSupp: map[int][]string{}}
 	stageCount := map[int]int{}
 	monStages := map[int]map[int]bool{}
 	monRanks := map[int]map[int]bool{}
@@ -202,6 +268,9 @@ func buildCatalog(ix *Index, names *Names) *Catalog {
 			if singleTarget(q) {
 				c.plus[st] = append(c.plus[st], r.Link[14])
 			}
+			if q.Type() == 2 && singleTarget(q) && q.Obj1() == 2 && r.Link[13] != "" {
+				c.capSupp[rankTier(q)] = append(c.capSupp[rankTier(q)], r.Link[13])
+			}
 		}
 		// targets: rewards (any quest), DE monsters' maps and stand-ins
 		if singleTarget(q) {
@@ -223,6 +292,14 @@ func buildCatalog(ix *Index, names *Names) *Catalog {
 					monStages[t], monRanks[t] = map[int]bool{}, map[int]bool{}
 				}
 				monRanks[t][rankTier(q)] = true
+				if tail, ok := deTail[t]; ok && fixedStage[t] == st { // Dalamadur: its stage and spawns, head and tail
+					addStage(t, st, rankTier(q))
+					if c.sets[st] == nil {
+						c.sets[st] = map[int][]string{}
+					}
+					c.sets[st][t] = append(c.sets[st][t], r.Link[0])
+					c.sets[st][tail] = append(c.sets[st][tail], r.Link[1])
+				}
 				if b, ok := targetBoss(q); ok {
 					if _, seen := c.standin[t]; !seen {
 						c.standin[t] = b.Em
@@ -322,7 +399,7 @@ func buildCatalog(ix *Index, names *Names) *Catalog {
 			continue
 		}
 		m := &MonInfo{Em: em, Stages: sortedKeys(sts), Ranks: sortedKeys(monRanks[em]), HyperOK: hyper[em],
-			Deviant: em>>8 == 4}
+			Deviant: em>>8 == 4, Fixed: fixedStage[em], NoCap: c.slayOnly(em)}
 		if _, ok := names.DE[em]; ok {
 			if deExcluded[em] {
 				continue
@@ -350,9 +427,11 @@ func buildCatalog(ix *Index, names *Names) *Catalog {
 		if name == "" {
 			continue
 		}
-		c.Stages = append(c.Stages, StageInfo{st, name, n})
+		c.Stages = append(c.Stages, StageInfo{ID: st, Name: name, Quests: n})
 	}
 	sort.Slice(c.Stages, func(i, j int) bool { return stageOrder(c.Stages[i].ID) < stageOrder(c.Stages[j].ID) })
+	c.readSets()
+	c.fillStageAreas()
 	return c
 }
 
@@ -595,11 +674,15 @@ type AutoQuest struct {
 func roundTo(v float64, step int) int { return int(v/float64(step)+0.5) * step }
 
 func (c *Catalog) auto(star int, objective string, ems []int, carts int) AutoQuest {
+	musou := star == musouStar // (EX's balance, the monsters' HP and attack at the table's last, a gold crown)
+	if musou {
+		star = exStar
+	}
 	n := 1
 	if objective == "all" {
 		n = len(ems)
 	}
-	if carts < 1 || carts > 9 {
+	if carts < 1 || carts > 255 {
 		carts = 3
 	}
 	a := AutoQuest{Minutes: 50, Carts: carts}
@@ -624,6 +707,10 @@ func (c *Catalog) auto(star int, objective string, ems []int, carts int) AutoQue
 	}
 	for _, em := range ems {
 		b, note := c.autoBoss(em, star, n)
+		if musou {
+			b.HP, b.Atk, b.Size = maxRow, maxRow, c.goldSize(em)
+			note = "Musou: HP and attack rows at their maximum, the rest as EX"
+		}
 		a.Bosses = append(a.Bosses, b)
 		a.Notes = append(a.Notes, note)
 	}

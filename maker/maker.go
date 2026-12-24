@@ -11,39 +11,49 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
 
 type Spec struct {
-	ID           int    `json:"id"` // 0 = a new quest
-	Star         int    `json:"star"`
-	Objective    string `json:"objective"` // hunt, all (slay: an earlier version's hunt)
-	Spawn        int    `json:"spawn"`     // multi-monster: spawn type (0 one at a time, 8 two at a time, 5 two then one)
-	Stage        int    `json:"stage"`
-	Start        int    `json:"start"` // 0 base camp, 1 random
-	Minutes      int    `json:"minutes"`
-	Carts        int    `json:"carts"`
-	Requirement  int    `json:"requirement"` // the game's requirements (questData +0x1a, +0x1b): both must be met
-	Requirement2 int    `json:"requirement2"`
-	Fee          int    `json:"fee"`
-	Reward       int    `json:"reward"`
-	HRP          int    `json:"hrp"`
-	Bosses       []Boss `json:"bosses"`
-	Small        bool   `json:"small"`
-	Zako         [3]int `json:"zako"`
-	Title        string `json:"title"`
-	Client       string `json:"client"`
-	Description  string `json:"description"`
-	RewardFrom   int    `json:"rewardFrom"` // the quest whose rewards to give (0 = picked for the monsters)
+	ID           int      `json:"id"` // 0 = a new quest
+	Star         int      `json:"star"`
+	Objective    string   `json:"objective"` // hunt, all (slay: an earlier version's hunt)
+	Spawn        int      `json:"spawn"`     // multi-monster: spawn type (0 one at a time, 8 two at a time, 5 two then one)
+	Stage        int      `json:"stage"`
+	Start        int      `json:"start"` // 0 base camp, 1 random
+	Minutes      int      `json:"minutes"`
+	Carts        int      `json:"carts"`
+	Requirement  int      `json:"requirement"` // the game's requirements (questData +0x1a, +0x1b): both must be met
+	Requirement2 int      `json:"requirement2"`
+	Fee          int      `json:"fee"`
+	Reward       int      `json:"reward"`
+	HRP          int      `json:"hrp"`
+	Bosses       []Boss   `json:"bosses"`
+	Small        bool     `json:"small"`
+	Zako         [3]int   `json:"zako"`
+	Title        string   `json:"title"`
+	Client       string   `json:"client"`
+	Description  string   `json:"description"`
+	RewardFrom   int      `json:"rewardFrom"`        // the quest whose rewards to give (0 = picked for the monsters)
+	Arena        int      `json:"arena"`             // an Arena quest (not 0): the hunters take one of its 5 loadouts
+	Loadout      *Loadout `json:"loadout,omitempty"` // an Arena quest's loadouts
+	Kills        int      `json:"kills"`             // a Hunt-A-Thon: the kills that bring the Paw Pass Ticket to the supply box
+	Surprise     bool     `json:"surprise"`          // other hunters online see ? icons and the objective without the monster
 }
 
 type Maker struct {
-	in    *Install
-	ix    *Index
-	names *Names
-	cat   *Catalog
-	none  map[string][]string // a game quest's text with "None" as other monsters and subquest
+	in       *Install
+	ix       *Index
+	names    *Names
+	cat      *Catalog
+	none     map[string][]string // a game quest's text with "None" as other monsters and subquest
+	arenaTpl []*QuestRec         // the game's Arena quests: templates of ours (arena.go)
+	arenaErr error
+	gear     *Gear // the game's gear, for the loadout editor (gear.go)
+	gearErr  error
 }
 
 func objectiveOf(q *QD) string {
@@ -52,6 +62,10 @@ func objectiveOf(q *QD) string {
 		return "all"
 	case (q.Type() == 0 || q.Type() == 1) && q.Obj1() == 1: // Slay: a hunt of a monster that cannot be captured
 		return "hunt"
+	case q.Type() == 2 && q.Obj1() == 2:
+		return "capture"
+	case q.Type() == 4 && q.Obj1() == 7 && q.Obj2() == 1: // a Hunt-a-thon: deliver a Paw Pass Ticket or hunt them all
+		return "huntathon"
 	}
 	return "other"
 }
@@ -61,6 +75,12 @@ func objectiveOf(q *QD) string {
 func (m *Maker) questType(s *Spec) int {
 	if s.Objective == "all" {
 		return 5
+	}
+	if s.Objective == "capture" { // (also a monster the game never captures: the user's choice, warned)
+		return 2
+	}
+	if s.Objective == "huntathon" { // (the game's Hunt-a-thons: "hunt N" quests)
+		return 4
 	}
 	if len(s.Bosses) > 0 && m.cat.slayOnly(s.Bosses[0].Em) {
 		return 1
@@ -80,28 +100,81 @@ func (m *Maker) load(id int) (*Spec, error) {
 		return nil, fmt.Errorf("quest %d is not in this mod", id)
 	}
 	q := r.QD
-	s := &Spec{ID: id, Star: q.Star(), Objective: objectiveOf(q), Spawn: q.Rush(), Stage: q.Stage(), Start: q.u8(0x15),
+	s := &Spec{ID: id, Star: m.shownStar(id, q), Objective: objectiveOf(q), Spawn: q.Rush(), Stage: q.Stage(), Start: q.u8(0x15),
 		Minutes: q.u8(0x16), Carts: q.u8(0x17), Requirement: q.u8(0x1a), Requirement2: q.u8(0x1b), Fee: q.Fee(),
 		Reward: q.Reward(), HRP: q.HRP(),
 		Bosses: q.Bosses(), Small: r.Link[5] != "z_m00d_000" && r.Link[5] != "",
 		Zako: [3]int{q.u8(0xa5), q.u8(0xa6), q.u8(0xa7)}}
-	if s.Objective == "hunt" { // the target first
+	for k := range s.Bosses { // its start area, when not the usual one (areas.go)
+		a := m.cat.setArea(r.Link[k])
+		if a == 0 { // (a spawn file of the quest's own)
+			if d, err := entryOf(r.File, linkPath(0, r.Link[k])); err == nil && len(d) >= 0x20 {
+				a = int(binary.LittleEndian.Uint32(d[0xc:]))
+			}
+		}
+		if a > 0 && a != m.cat.usualArea(s.Stage, s.Bosses[k].Em) {
+			s.Bosses[k].Area = a
+		}
+	}
+	if s.Objective == "hunt" || s.Objective == "capture" { // the target first
 		for i, b := range s.Bosses {
 			if b.Em == q.Target1() && i > 0 {
 				s.Bosses[0], s.Bosses[i] = s.Bosses[i], s.Bosses[0]
 			}
 		}
 	}
+	for _, b := range s.Bosses { // Dalamadur's tail half, Ahtal-Neset: the maker adds them (build)
+		if tail, ok := partnerOf(b.Em); ok {
+			var keep []Boss
+			for _, b := range s.Bosses {
+				if b.Em != tail {
+					keep = append(keep, b)
+				}
+			}
+			s.Bosses = keep
+			break
+		}
+	}
 	if txt, _, err := questTexts(r.File, id); err == nil && txt["eng"] != nil {
 		s.Title, s.Client, s.Description = uncrlf(txt["eng"][0]), uncrlf(txt["eng"][1]), uncrlf(txt["eng"][2])
 	}
+	if arenaID(id) {
+		s.Arena = 1
+		if e, slots := m.aceRead(id); e != nil && m.gear != nil {
+			s.Loadout = m.gear.fromGame(e, slots) // (talismans of test builds' files made legal)
+		}
+	}
+	if s.Objective == "huntathon" {
+		s.Kills = huntathonKills(q)
+	}
+	s.Surprise = isFile(m.surprisePath(id))
 	return s, nil
 }
 
-func (m *Maker) freeID(star int) (int, error) {
+// a Hunt-a-thon's kills for its Paw Pass Ticket: the supply delivery of label 2 on hunting the target (questData
+// +0x58 / +0x5e: {u8 label, u8 type, u16 target, u16 count}; type 2 = that many of the target hunted)
+func huntathonKills(q *QD) int {
+	for _, o := range []int{0x58, 0x5e} {
+		if q.u8(o) == 2 && q.u8(o+1) == 2 {
+			return q.u16(o + 4)
+		}
+	}
+	return 2
+}
+
+// the quest's hidden version for the other hunters online (a Surprise quest): the archive with ? icons and the
+// objective without the monster's name; the plugin sends it in place of the quest's own
+func (m *Maker) surprisePath(id int) string {
+	return filepath.Join(m.in.OutDir, "loc", "arc", "quest", fmt.Sprintf("q%07d.sur", id))
+}
+
+func (m *Maker) freeID(s *Spec) (int, error) {
 	lo, hi := 0, 199
-	if star >= 11 {
-		lo, hi = 200, 699
+	switch rangeOfSpec(s) {
+	case 1:
+		lo, hi = 200, arenaSlot-1
+	case 2:
+		lo, hi = arenaSlot, arenaSlot+99
 	}
 	used := map[int]bool{}
 	for id := range m.ix.Mine {
@@ -115,7 +188,7 @@ func (m *Maker) freeID(star int) (int, error) {
 		}
 		return eventIDOf(s), nil
 	}
-	return 0, fmt.Errorf("no free quest slot left (%d quests of this rank)", hi-lo+1)
+	return 0, fmt.Errorf("no free quest slot left (%d quests of this kind)", hi-lo+1)
 }
 
 func (m *Maker) questPath(id int) string {
@@ -136,6 +209,30 @@ func (m *Maker) serial(id int) uint32 {
 	return binary.LittleEndian.Uint32(b[4:])
 }
 
+// the tier a quest was saved with ('CQT1' after its serial): Musou (117) or none (0); known = false for quests
+// saved before (maker 1.5 test 8 knew Musou by its rows)
+func (m *Maker) savedTier(id int) (tier int, known bool) {
+	b, err := os.ReadFile(m.serialPath(id))
+	if err != nil || len(b) < 16 || string(b[:4]) != "CQID" || string(b[8:12]) != "CQT1" {
+		return 0, false
+	}
+	return int(binary.LittleEndian.Uint32(b[12:])), true
+}
+
+// the star the maker shows for one of its quests: Musou for an EX quest saved as Musou
+func (m *Maker) shownStar(id int, q *QD) int {
+	if q.Star() != exStar {
+		return q.Star()
+	}
+	if t, known := m.savedTier(id); known {
+		if t == musouStar {
+			return musouStar
+		}
+		return exStar
+	}
+	return shownStar(q)
+}
+
 func newSerial() uint32 {
 	var b [4]byte
 	for {
@@ -148,11 +245,26 @@ func newSerial() uint32 {
 
 func (m *Maker) questFiles(id int) []string {
 	sid := fmt.Sprintf("%07d", id)
-	out := []string{m.questPath(id), m.serialPath(id),
+	out := []string{m.questPath(id), m.serialPath(id), m.acePath(id), m.surprisePath(id),
 		filepath.Join(m.in.OutDir, "loc", "quest", "questData", "questData_"+sid+".ext"),
 		filepath.Join(m.in.OutDir, "loc", "quest", "questLink", "questLink_"+sid+".qdl")}
 	for _, l := range langs {
 		out = append(out, filepath.Join(m.in.OutDir, l, "quest", "questData", "questData_"+sid+"_"+l+".gmd"))
+	}
+	return append(out, m.hiddenGMDPaths(id)...)
+}
+
+// a Surprise quest's hidden texts as loose files (<lang>/quest/questData/questData_<ID>_<lang>_hidden.gmd): online,
+// the plugin loads them (sResource, rGUIMessage) and the game sends them in the quest's data message in place of the
+// quest's own texts, which the other hunters' games show
+func hiddenGMD(l, sid string) string {
+	return filepath.Join(l, "quest", "questData", "questData_"+sid+"_"+l+"_hidden.gmd")
+}
+
+func (m *Maker) hiddenGMDPaths(id int) []string {
+	var out []string
+	for _, l := range langs {
+		out = append(out, filepath.Join(m.in.OutDir, hiddenGMD(l, fmt.Sprintf("%07d", id))))
 	}
 	return out
 }
@@ -182,8 +294,11 @@ func (c *Catalog) template(objective string, star, em int) *QuestRec {
 		kind = 1
 	}
 	ok := func(q *QD) bool {
-		if objective == "all" {
+		switch objective {
+		case "all":
 			return multiAll(q)
+		case "capture":
+			return q.Type() == 2 && singleTarget(q) && q.Obj1() == 2
 		}
 		return q.Type() == kind && singleTarget(q) && q.Obj1() == 1
 	}
@@ -423,21 +538,31 @@ func reqConflict(a, b int) string {
 	return ""
 }
 
+// the stat rows of the game's table (enemy\resident\em_nando_tbl: 141 rows)
+const maxRow = 140
+
+func clampRow(v int) int { return clampInt(v, 0, maxRow) }
+
+func clampInt(v, lo, hi int) int { return min(max(v, lo), hi) }
+
+// the most times a Hunt-A-Thon's monster appears (boss +4, a byte; the game's own quests go up to 99)
+const maxRestore = 99
+
 func (m *Maker) validate(s *Spec) error {
 	if s.Objective == "slay" { // an earlier version's Slay: the same objective
 		s.Objective = "hunt"
 	}
-	okStar := s.Star >= 1 && s.Star <= 7 || s.Star >= 11 && s.Star <= 14 || s.Star == exStar
+	okStar := s.Star >= 1 && s.Star <= 7 || s.Star >= 11 && s.Star <= 14 || s.Star == exStar || s.Star == musouStar
 	if old := m.ix.Mine[s.ID]; !okStar && s.ID != 0 && old != nil && old.QD.Star() == s.Star && s.Star > 100 {
 		okStar = true // a Special Permit level kept (the Deviant EX quests)
 	}
 	if !okStar {
-		return fmt.Errorf("star %d: Low Rank is 1-3, High Rank 4-7, G Rank 11-14 (G1-G4) and %d (EX)", s.Star, exStar)
+		return fmt.Errorf("star %d: Low Rank is 1-3, High Rank 4-7, G Rank 11-14 (G1-G4), %d (EX) and %d (Musou)", s.Star, exStar, musouStar)
 	}
 	switch s.Objective {
-	case "hunt":
+	case "hunt", "capture":
 		if len(s.Bosses) < 1 || len(s.Bosses) > 5 {
-			return errors.New("a hunt quest has one target monster (and at most 4 others)")
+			return errors.New("a hunt or capture quest has one target monster (and at most 4 others)")
 		}
 	case "all":
 		if len(s.Bosses) < 2 || len(s.Bosses) > 5 {
@@ -446,40 +571,111 @@ func (m *Maker) validate(s *Spec) error {
 		if s.Spawn < 0 || s.Spawn > 8 {
 			return errors.New("unknown spawn order")
 		}
+	case "huntathon":
+		if len(s.Bosses) != 1 {
+			return errors.New("a Hunt-A-Thon has one monster")
+		}
+		if s.Arena != 0 {
+			return errors.New("an Arena quest can't be a Hunt-A-Thon")
+		}
+		b := &s.Bosses[0]
+		if _, ok := fixedStage[b.Em]; ok { // (Dalamadur's two halves, the Fortress monsters: one fight each)
+			return fmt.Errorf("%s can't be a Hunt-A-Thon monster", m.names.monster(b.Em, "eng"))
+		}
+		b.Restore = clampInt(b.Restore, 1, maxRestore) // (a number past the range: its end)
+		s.Kills = clampInt(s.Kills, 1, b.Restore)
 	default:
 		return errors.New("unknown objective " + s.Objective)
+	}
+	if s.Objective != "huntathon" { // (restore is a Hunt-A-Thon's: elsewhere every monster appears once)
+		for i := range s.Bosses {
+			s.Bosses[i].Restore = 1
+		}
+	}
+	for i := range s.Bosses { // a number past its range: the range's end (a row past the game's table: its last)
+		b := &s.Bosses[i]
+		b.HP, b.Atk, b.Oth = clampRow(b.HP), clampRow(b.Atk), clampRow(b.Oth)
+		b.Size, b.Sub = clampInt(b.Size, 1, 65535), clampInt(b.Sub, 0, 255)
+		if b.Em>>8 == 4 { // a Deviant's AI tier: 0 to 2 (EX)
+			b.Sub = min(b.Sub, 2)
+		}
+		hyperOK := false
+		if mi := m.cat.Monsters[b.Em]; mi != nil {
+			hyperOK = mi.HyperOK
+		}
+		b.Hyper = b.Hyper && hyperOK                  // (Hyper only where the game has the monster Hyper)
+		b.Aura = encodeAura(b.Em, b.Hyper, b.Enraged) // (its options in the quest's byte 3: special.go)
+		b.Area = m.cat.checkArea(s.Stage, b.Area)     // (a start area of the map, else the usual: areas.go)
+	}
+	for i := range s.Zako {
+		s.Zako[i] = clampRow(s.Zako[i])
 	}
 	if m.names.stage(s.Stage, "eng") == "" {
 		return fmt.Errorf("unknown map %d", s.Stage)
 	}
-	for _, b := range s.Bosses {
+	kas := 0
+	for i, b := range s.Bosses {
 		if m.cat.Monsters[b.Em] == nil {
 			return fmt.Errorf("unknown monster %#x", b.Em)
 		}
-		if b.HP < 0 || b.HP > 140 || b.Atk < 0 || b.Atk > 140 || b.Oth < 0 || b.Oth > 140 {
-			return errors.New("stat rows go from 0 to 140")
+		name := m.names.monster(b.Em, "eng")
+		if b.Restore < 1 {
+			return fmt.Errorf("%s: restore 0 means it never appears; 1 or more", name)
 		}
-		if b.Size < 50 || b.Size > 200 {
-			return errors.New("size goes from 50 to 200 %")
+		if _, ok := companion[b.Em]; ok { // (Ahtal-Ka: detables.go)
+			kas++
+			switch {
+			case s.Objective == "huntathon":
+				return fmt.Errorf("%s can't be in a Hunt-A-Thon", name)
+			case s.Objective != "all" && i > 0:
+				return fmt.Errorf("%s can only be the target of a quest", name)
+			case kas > 1:
+				return fmt.Errorf("a quest can have one %s", name)
+			case len(s.Bosses) > 4:
+				return fmt.Errorf("a quest with %s has at most 4 monsters: Ahtal-Neset, which comes with it, takes the fifth place", name)
+			}
+		}
+		if st, ok := fixedStage[b.Em]; ok {
+			if s.Objective == "all" || i > 0 {
+				return fmt.Errorf("%s can only be the one target of a quest", name)
+			}
+			if s.Stage != st {
+				return fmt.Errorf("%s only works on the %s", name, m.names.stage(st, "eng"))
+			}
 		}
 	}
-	if s.Minutes < 1 || s.Minutes > 99 {
-		return errors.New("time limit: 1 to 99 minutes")
+	if _, _, ok := kaLast(s.Bosses); ok && s.Objective == "all" && !kaSpawnOK(s.Spawn, len(s.Bosses)+1) {
+		for v := 0; v < 8; v++ { // (Ahtal-Ka and Ahtal-Neset: the last group, of two)
+			if kaSpawnOK(v, len(s.Bosses)+1) {
+				s.Spawn = v
+				break
+			}
+		}
 	}
-	if s.Carts < 1 || s.Carts > 9 {
-		return errors.New("faints: 1 to 9")
-	}
+	s.Minutes, s.Carts = clampInt(s.Minutes, 1, 99), clampInt(s.Carts, 1, 255)
 	if !reqOffered(s.Requirement) || !reqOffered(s.Requirement2) {
 		return errors.New("unknown requirement")
 	}
 	if e := reqConflict(s.Requirement, s.Requirement2); e != "" {
 		return errors.New("requirements: " + e)
 	}
-	if s.Fee < 0 || s.Reward < 0 || s.HRP < 0 || s.Fee > 999999 || s.Reward > 9999999 || s.HRP > 99999 {
-		return errors.New("money and points out of range")
-	}
+	s.Fee, s.Reward, s.HRP = clampInt(s.Fee, 0, 999999), clampInt(s.Reward, 0, 9999999), clampInt(s.HRP, 0, 99999)
 	if strings.TrimSpace(s.Title) == "" {
 		return errors.New("the quest needs a title")
+	}
+	if s.Arena != 0 {
+		if m.arenaErr != nil {
+			return m.arenaErr
+		}
+		if m.gear == nil {
+			return fmt.Errorf("Arena quests need the game's gear tables: %v", m.gearErr)
+		}
+		if s.Loadout == nil {
+			return errors.New("an Arena quest needs its 5 loadouts")
+		}
+		if err := m.gear.checkLoadout(s.Loadout, s.Minutes); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -488,24 +684,63 @@ func (m *Maker) build(s *Spec) (*built, error) {
 	if err := m.validate(s); err != nil {
 		return nil, err
 	}
+	if k, tail, ok := kaLast(s.Bosses); ok && s.Objective == "all" { // Ahtal-Ka in Hunt all: last, with Ahtal-Neset
+		orig := s.Bosses // (detables.go)
+		ka := orig[k]
+		t := ka
+		t.Em, t.Aura, t.Hyper, t.Enraged, t.Size, t.SizeTbl = tail, 0, false, false, 100, 0
+		var bs []Boss
+		for i, b := range orig {
+			if i != k {
+				bs = append(bs, b)
+			}
+		}
+		s.Bosses = append(bs, ka, t)
+		defer func() { s.Bosses = orig }()
+	} else if tail, ok := partnerOf(s.Bosses[0].Em); ok { // its second half or companion as the second boss, its stats
+		orig := s.Bosses
+		t := orig[0]
+		t.Em, t.Aura, t.Hyper, t.Enraged = tail, 0, false, false
+		if _, ok := companion[orig[0].Em]; ok { // (Ahtal-Neset as in the game's quests: its own size)
+			t.Size, t.SizeTbl = 100, 0
+		}
+		s.Bosses = append([]Boss{orig[0], t}, orig[1:]...)
+		defer func() { s.Bosses = orig }()
+	}
 	out := &built{files: map[string][]byte{}}
 	note := func(f string, a ...any) { out.notes = append(out.notes, fmt.Sprintf(f, a...)) }
 	rank := rankOfStar(s.Star)
 	// the ID: kept, unless the quest moves between the G Rank range and the Low / High Rank one
 	old := m.ix.Mine[s.ID]
 	id := s.ID
-	if slot, current, ok := slotOf(id); ok && !current && gID(id) == (s.Star >= 11) {
+	want := rangeOfSpec(s) // the ID range: Low / High Rank, G Rank or Arena
+	if slot, current, ok := slotOf(id); ok && !current && rangeOfSlot(slot) == want {
 		id = eventIDOf(slot) // an earlier version's ID: this slot's event ID
 	}
-	if id == 0 || !ourID(id) || gID(id) != (s.Star >= 11) {
+	if slot, _, ok := slotOf(id); id == 0 || !ok || rangeOfSlot(slot) != want {
 		var err error
-		if id, err = m.freeID(s.Star); err != nil {
+		if id, err = m.freeID(s); err != nil {
 			return nil, err
 		}
 	}
 	out.id = id
-	// the base: the quest being edited (keeps what the editor does not manage), else a game template
-	tpl := m.cat.template(s.Objective, s.Star, s.Bosses[0].Em)
+	// the base: the quest being edited (keeps what the editor does not manage), else a game template; an Arena quest
+	// starts from the game's Arena quest nearest in rank (its flags, no supplies)
+	var arena *QuestRec
+	if s.Arena != 0 {
+		arena = m.arenaTemplate(s.Star)
+	}
+	if old != nil && arenaID(old.QD.ID()) != (arena != nil) {
+		old = nil // an Arena quest made a normal one, or the other way: built anew
+	}
+	var tpl *QuestRec
+	if arena != nil {
+		tpl = arena
+	} else if s.Objective == "huntathon" { // (a Hunt quest of the star made one: the game has Hunt-a-thons at few stars)
+		tpl = m.cat.template("hunt", s.Star, s.Bosses[0].Em)
+	} else {
+		tpl = m.cat.template(s.Objective, s.Star, s.Bosses[0].Em)
+	}
 	if tpl == nil {
 		return nil, errors.New("no game quest of this kind to start from")
 	}
@@ -521,11 +756,13 @@ func (m *Maker) build(s *Spec) (*built, error) {
 		for o := 0x55; o < 0x64; o++ {
 			base.set8(o, 0)
 		}
-		base.set16(0x16f, 0x300) // a regular quest: not key, not urgent
-		base.set8(0x58, 1)       // the supply deliveries most of the game's quests have
-		base.set8(0x59, 1)
-		base.set8(0x5e, 4)
-		base.set8(0x5f, 4)
+		if arena == nil {
+			base.set16(0x16f, 0x300) // a regular quest: not key, not urgent
+			base.set8(0x58, 1)       // the supply deliveries most of the game's quests have
+			base.set8(0x59, 1)
+			base.set8(0x5e, 4)
+			base.set8(0x5f, 4)
+		} // (an Arena quest keeps the game's Arena flags, 0x42, and has no supplies)
 	}
 	if r := faintReward(s.Reward, s.Carts); r != s.Reward {
 		note("reward %d z set to %d z: the game gives one more faint unless the reward is a multiple of 100 z x faints", s.Reward, r)
@@ -536,7 +773,7 @@ func (m *Maker) build(s *Spec) (*built, error) {
 	q.set32(0xc, id)
 	q.set8(0x10, typ)
 	q.set8(0x11, 10)
-	q.set8(0x12, s.Star)
+	q.set8(0x12, gameStar(s.Star)) // (Musou: EX to the game)
 	q.set8(0x13, rank)
 	q.set8(0x14, s.Stage)
 	q.set8(0x15, s.Start)
@@ -549,9 +786,15 @@ func (m *Maker) build(s *Spec) (*built, error) {
 		for o := 0x1b; o < 0x2e; o++ {
 			q.set8(o, 0)
 		}
-		if s.Objective == "all" {
+		switch s.Objective {
+		case "all":
 			q.set8(0x1f, 3)
-		} else {
+		case "capture":
+			q.set8(0x1f, 2)
+			q.set16(0x20, s.Bosses[0].Em)
+			q.set16(0x22, 1)
+		case "huntathon": // (its counts follow below)
+		default:
 			q.set8(0x1f, 1)
 			q.set16(0x20, s.Bosses[0].Em)
 			q.set16(0x22, 1)
@@ -559,6 +802,55 @@ func (m *Maker) build(s *Spec) (*built, error) {
 		q.set32(0x3d, 0) // no subquest: no sub reward
 		q.set32(0x49, 0)
 		q.set32(0x51, 0)
+	}
+	if s.Objective == "all" { // Ahtal-Ka: a second objective, hunt it, either one clears (detables.go kaLast)
+		q.set8(0x1d, 0)
+		for o := 0x24; o < 0x29; o++ {
+			q.set8(o, 0)
+		}
+		if k, _, ok := kaLast(s.Bosses); ok {
+			q.set8(0x1d, 2)
+			q.set8(0x24, 1)
+			q.set16(0x25, s.Bosses[k].Em)
+			q.set16(0x27, 1)
+		}
+	}
+	if s.Objective == "huntathon" {
+		// the game's Hunt-a-thons (407, 411, 11349...): objective 1 deliver a Paw Pass Ticket (7), objective 2 hunt the
+		// target as many times as it can appear, either one clears (+0x1d 2); the ticket comes in supply delivery 2
+		// (label 2) on that many kills, delivery 1 (label 1) as most quests have it
+		em := s.Bosses[0].Em
+		for o := 0x1d; o < 0x2e; o++ {
+			q.set8(o, 0)
+		}
+		q.set8(0x1d, 2)
+		q.set8(0x1f, 7)
+		q.set16(0x22, 1)
+		q.set8(0x24, 1)
+		q.set16(0x25, em)
+		q.set16(0x27, s.Bosses[0].Restore)
+		q.set32(0x3d, 0)
+		q.set32(0x49, 0)
+		q.set32(0x51, 0)
+		if arena == nil {
+			for o := 0x58; o < 0x64; o++ {
+				q.set8(o, 0)
+			}
+			q.set8(0x58, 1)
+			q.set8(0x59, 1)
+			q.set8(0x5e, 2)
+			q.set8(0x5f, 2)
+			q.set16(0x60, em)
+			q.set16(0x62, s.Kills)
+		}
+	} else if arena == nil && (q.u8(0x58) == 2 && q.u8(0x59) == 2 || q.u8(0x5e) == 2 && q.u8(0x5f) == 2) {
+		for o := 0x58; o < 0x64; o++ { // a Hunt-A-Thon no more: the deliveries most of the game's quests have
+			q.set8(o, 0)
+		}
+		q.set8(0x58, 1)
+		q.set8(0x59, 1)
+		q.set8(0x5e, 4)
+		q.set8(0x5f, 4)
 	}
 	q.set8(0x1b, s.Requirement2)
 	q.set8(0x1c, 0) // both requirements must be met (main 0x3a3514: 0 and, 1 or)
@@ -569,15 +861,24 @@ func (m *Maker) build(s *Spec) (*built, error) {
 	}
 	q.set32(0x31, s.Fee)
 	q.set32(0x39, s.Reward)
-	q.set32(0x41, m.cat.academy(s.Star, s.Reward))
+	if arena != nil {
+		q.set32(0x41, 0) // (the game's Arena quests give no academy points)
+	} else {
+		q.set32(0x41, m.cat.academy(s.Star, s.Reward))
+	}
 	q.set32(0x4d, s.HRP)
 	for k := 0; k < 5; k++ {
 		if k < len(s.Bosses) {
-			q.SetBoss(k, s.Bosses[k])
+			b := s.Bosses[k]
+			if b.Size != 100 { // a size of the user's: no size table, which would replace it with its random size
+				b.SizeTbl = 0 // (main 0x684b4; the game's own quests with another size have table 0 too)
+			}
+			q.SetBoss(k, b)
 		} else {
 			q.SetBoss(k, Boss{})
 		}
 	}
+	q.set32(qdOptions, optionBits(s.Bosses)) // Always Enraged (special.go)
 	q.set8(0xa5, s.Zako[0])
 	q.set8(0xa6, s.Zako[1])
 	q.set8(0xa7, s.Zako[2])
@@ -592,7 +893,10 @@ func (m *Maker) build(s *Spec) (*built, error) {
 		if s.Objective != "all" && i > 0 {
 			break
 		}
-		ic := m.cat.icon(b.Em, b.Aura)
+		if i > 0 && isPartner(s.Bosses, i) { // (none for the maker's own Ahtal-Neset, Dalamadur's tail)
+			continue
+		}
+		ic := m.cat.icon(b.Em, b.hyperAura())
 		if ic != 0 && !seen[ic] {
 			icons = append(icons, ic)
 			seen[ic] = true
@@ -609,6 +913,7 @@ func (m *Maker) build(s *Spec) (*built, error) {
 
 	// resources
 	var link Link
+	ownSets := map[string][]byte{} // spawn files of the quest's own (areas.go)
 	keep := old != nil && old.QD.Stage() == s.Stage
 	used := map[string]bool{}
 	for k := 0; k < 5; k++ {
@@ -616,8 +921,26 @@ func (m *Maker) build(s *Spec) (*built, error) {
 		if k >= len(s.Bosses) {
 			continue
 		}
-		if keep && k < len(old.QD.Bosses()) && old.QD.Boss(k).Em == s.Bosses[k].Em && oldLink[k] != "" {
+		want := s.Bosses[k].Area // (its start area: chosen, else the usual one; areas.go)
+		if want == 0 {
+			want = m.cat.usualArea(s.Stage, s.Bosses[k].Em)
+		}
+		if keep && k < len(old.QD.Bosses()) && old.QD.Boss(k).Em == s.Bosses[k].Em && oldLink[k] != "" &&
+			m.cat.setArea(oldLink[k]) == want {
 			link[k] = oldLink[k]
+		} else if n, why := m.cat.pickSetIn(s.Stage, s.Bosses[k].Em, s.Bosses[k].Area, used); s.Bosses[k].Area != 0 && n != "" {
+			if why != "" && !isPartner(s.Bosses, k) { // (none for the maker's own Ahtal-Neset)
+				note("%s: %s", m.names.monster(s.Bosses[k].Em, "eng"), why)
+			}
+			link[k], used[n] = n, true
+			if m.cat.setPt[n].state != 0 { // a point with a start state (the second monster's of some quests, asleep?):
+				if d, err := m.ix.resource(linkPath(0, n)); err == nil && len(d) >= 0x20 { // the quest's own file, state 0
+					d = append([]byte(nil), d...)
+					binary.LittleEndian.PutUint32(d[8:], 0)
+					link[k] = ownSetName(id, k)
+					ownSets[linkPath(0, link[k])] = d
+				}
+			}
 		} else {
 			n, why := m.cat.pickSet(s.Stage, s.Bosses[k].Em, used)
 			if n == "" {
@@ -643,7 +966,9 @@ func (m *Maker) build(s *Spec) (*built, error) {
 		}
 	}
 	// rewards
+	// (not the game's Arena reward tables, rem_31xxxx, that the test builds' Arena quests had: picked anew)
 	sameRewards := old != nil && s.RewardFrom == 0 && rankTier(old.QD) == rank && len(old.QD.Bosses()) > 0 &&
+		!strings.HasPrefix(oldLink[8], "rem_31") &&
 		old.QD.Boss(0).Em == s.Bosses[0].Em && (len(s.Bosses) < 2 || len(old.QD.Bosses()) > 1 && old.QD.Boss(1).Em == s.Bosses[1].Em)
 	if sameRewards {
 		copy(link[8:14], oldLink[8:14])
@@ -677,6 +1002,48 @@ func (m *Maker) build(s *Spec) (*built, error) {
 			link[13] = tpl.Link[13]
 		}
 	}
+	if arena != nil {
+		link[13] = "supp_0000000" // (no supplies: the hunters bring a loadout, as in the game's Arena quests)
+	}
+	ownSupply := s.Objective == "capture" || s.Objective == "huntathon"
+	if link[13] == suppName(id) && (!ownSupply || old == nil || objectiveOf(old.QD) != s.Objective) {
+		link[13] = tpl.Link[13] // (a quest of another kind now: the game's supplies again, made ours anew below)
+	}
+	// a capture quest's own supply table: the chosen one with the capture items in the box from the start; a
+	// Hunt-A-Thon's: with the Paw Pass Ticket in delivery 2
+	var supp []byte
+	if ownSupply {
+		var add [][2]int
+		if s.Objective == "capture" {
+			add = captureItems
+		}
+		ticket := s.Objective == "huntathon"
+		p := linkPath(13, link[13])
+		var d []byte
+		var err error
+		if old != nil && link[13] == suppName(id) {
+			d, _ = entryOf(old.File, p) // (ours already when saved again: adding the items again changes nothing)
+		}
+		if d == nil {
+			d, err = m.ix.resource(p)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("supply table %s not found in the game's or DE's quests", link[13])
+		}
+		if supp, err = ownSupp(d, add, ticket); err != nil { // a full one: the game's capture quests' of the rank instead
+			for _, name := range m.cat.capSupp[rank] {
+				if d, e := m.ix.resource(linkPath(13, name)); e == nil {
+					if supp, err = ownSupp(d, add, ticket); err == nil {
+						break
+					}
+				}
+			}
+		}
+		if err != nil {
+			return nil, fmt.Errorf("supply table %s: %v", link[13], err)
+		}
+		link[13] = suppName(id)
+	}
 	if keep && oldLink[14] != "" {
 		link[14] = oldLink[14]
 	} else if v := m.cat.plus[s.Stage]; len(v) > 0 {
@@ -694,7 +1061,13 @@ func (m *Maker) build(s *Spec) (*built, error) {
 		have[p] = true
 		var d []byte
 		var err error
-		if old != nil {
+		if k == 13 && supp != nil {
+			d = supp
+		}
+		if d == nil && ownSets[p] != nil {
+			d = ownSets[p]
+		}
+		if d == nil && old != nil {
 			d, err = entryOf(old.File, p)
 		}
 		if d == nil {
@@ -727,12 +1100,51 @@ func (m *Maker) build(s *Spec) (*built, error) {
 			note("the quest is %d bytes packed, %d too many to share online: shorten its texts", n, 8+n-0x1c00)
 		}
 	}
+	if s.Surprise { // the archive the other hunters get online: ? icons, the objective without the monsters' names
+		sq := q.Clone()
+		for k := 0; k < 5; k++ {
+			if sq.u8(0xd6+k) != 0 {
+				sq.set8(0xd6+k, surpriseIcon)
+			}
+		}
+		hidden, err := m.hiddenTexts(gmds, s, id)
+		if err != nil {
+			return nil, err
+		}
+		sents := append([]ArcEntry(nil), ents...)
+		for i := range sents {
+			switch sents[i].Type {
+			case typeQD:
+				sents[i].Data = sq.Bytes()
+			case typeGMD:
+				sents[i].Data = hidden[sents[i].Path[strings.LastIndex(sents[i].Path, "_")+1:]]
+			}
+		}
+		sarc, err := buildArc(sents)
+		if err != nil {
+			return nil, err
+		}
+		out.files[filepath.Join("loc", "arc", "quest", "q"+sid+".sur")] = sarc
+		for _, l := range langs { // (the texts the plugin puts in the quest's data message: its other copy online)
+			out.files[hiddenGMD(l, sid)] = hidden[l]
+		}
+		if n := packedSize(sarc); 8+n > 0x1c00 {
+			note("its hidden version is %d bytes packed, %d too many to share online: shorten its texts", n, 8+n-0x1c00)
+		}
+	}
 	serial := newSerial() // a new or edited quest: its clear mark starts over
-	if serial != 0 {
-		b := make([]byte, 8)
+	if serial != 0 {      // 'CQID' + serial (all the plugin reads), then the maker's tier: 'CQT1' + u32 (117 Musou, else 0)
+		b := make([]byte, 16)
 		copy(b, "CQID")
 		binary.LittleEndian.PutUint32(b[4:], serial)
+		copy(b[8:], "CQT1")
+		if s.Star == musouStar {
+			binary.LittleEndian.PutUint32(b[12:], musouStar)
+		}
 		out.files[filepath.Join("loc", "arc", "quest", "q"+sid+".cqid")] = b
+	}
+	if arena != nil {
+		out.files[filepath.Join("loc", "arc", "quest", "q"+sid+".ace")] = aceFile(id, s.Loadout)
 	}
 	out.files[filepath.Join("loc", "quest", "questData", "questData_"+sid+".ext")] = q.Bytes()
 	out.files[filepath.Join("loc", "quest", "questLink", "questLink_"+sid+".qdl")] = link.Bytes()
@@ -754,7 +1166,12 @@ func (m *Maker) texts(s *Spec, old *QuestRec, tpl *QuestRec, eslSrc *QuestRec, i
 		oldTxt, _, _ = questTexts(old.File, old.QD.ID())
 	}
 	none := m.noneText()
-	obj := m.objectiveText(s)
+	var obj, hatObj, hatFail map[string]string
+	if s.Objective == "huntathon" {
+		hatObj, hatFail = m.huntathonText(s)
+	} else {
+		obj = m.objectiveText(s)
+	}
 	var other map[string][]string
 	if s.Small && eslSrc != nil {
 		other, _, _ = questTexts(eslSrc.File, eslSrc.QD.ID())
@@ -795,14 +1212,21 @@ func (m *Maker) texts(s *Spec, old *QuestRec, tpl *QuestRec, eslSrc *QuestRec, i
 		default:
 			t[3] = pick(none, 3)
 		}
-		if sameObjective && oldTxt != nil {
+		switch {
+		case hatObj != nil: // (a Hunt-A-Thon's: its kills in it, made anew each time)
+			t[4] = hatObj[l]
+		case sameObjective && oldTxt != nil:
 			t[4] = pick(oldTxt, 4)
-		} else {
+		default:
 			t[4] = obj[l]
 		}
-		t[5] = pick(tplTxt, 5)
-		if oldTxt != nil {
+		switch {
+		case hatFail != nil:
+			t[5] = hatFail[l]
+		case oldTxt != nil && objectiveOf(old.QD) != "huntathon":
 			t[5] = pick(oldTxt, 5)
+		default: // (a Hunt-A-Thon no more: the template's)
+			t[5] = pick(tplTxt, 5)
 		}
 		t[6] = pick(none, 6)
 		if oldTxt != nil && sameObjective {
@@ -852,6 +1276,8 @@ func (m *Maker) objectiveText(s *Spec) map[string]string {
 	switch s.Objective {
 	case "all":
 		want = func(q *QD) bool { return multiAll(q) }
+	case "capture": // the game's own line for a capture quest (another monster's, the name changed, when none)
+		want = func(q *QD) bool { return q.Type() == 2 && singleTarget(q) && q.Obj1() == 2 && q.u8(0x1e) == 0 }
 	default: // the game's own line for a Hunt quest, or for a Slay quest of a monster that cannot be captured; not
 		// from a quest that also clears on a repel (+0x1e: its line adds "or repel it"), as ours never do
 		want = func(q *QD) bool { return q.Type() == kind && singleTarget(q) && q.Obj1() == 1 && q.u8(0x1e) == 0 }
@@ -913,7 +1339,7 @@ func (m *Maker) objectiveText(s *Spec) map[string]string {
 			}
 		}
 	}
-	verb := map[string]string{"hunt": "Hunt", "all": "Hunt all large monsters"}[s.Objective]
+	verb := map[string]string{"hunt": "Hunt", "all": "Hunt all large monsters", "capture": "Capture"}[s.Objective]
 	if kind == 1 {
 		verb = "Slay"
 	}
@@ -925,6 +1351,156 @@ func (m *Maker) objectiveText(s *Spec) map[string]string {
 		}
 	}
 	return out
+}
+
+// a Hunt-A-Thon's objective and failure lines in every language: the game's own Hunt-a-thon's (the lowest ID
+// first: Gendrome's 407), its monster's name and its kill count changed to this quest's. A language whose failure line
+// doesn't name the game's monster as the names table does (another form of the name) takes the next quest's, else
+// the English one.
+func (m *Maker) huntathonText(s *Spec) (map[string]string, map[string]string) {
+	em := s.Bosses[0].Em
+	n := strconv.Itoa(s.Kills)
+	var cands []*QuestRec
+	for _, r := range m.ix.Quests {
+		if r.Src == "game" && objectiveOf(r.QD) == "huntathon" {
+			cands = append(cands, r)
+		}
+	}
+	sort.Slice(cands, func(i, j int) bool { return cands[i].QD.ID() < cands[j].QD.ID() })
+	obj, fail := map[string]string{}, map[string]string{}
+	for _, r := range cands {
+		q := r.QD
+		from, tn := q.Target2(), strconv.Itoa(huntathonKills(q))
+		t, _, err := questTexts(r.File, q.ID())
+		if err != nil {
+			continue
+		}
+		for _, l := range langs {
+			v := t[l]
+			if obj[l] != "" || len(v) < 6 || !validText(v[4]) || !validText(v[5]) || !hasNumber(v[4], tn) {
+				continue
+			}
+			fn, nn := m.names.monster(from, l), m.names.monster(em, l)
+			if fn == "" || nn == "" || l != "chT" && l != "chS" && !strings.Contains(v[5], fn) {
+				continue
+			}
+			a, b := strings.ReplaceAll(v[4], fn, nn), strings.ReplaceAll(v[5], fn, nn)
+			obj[l], fail[l] = replaceNumber(a, tn, n), replaceNumber(b, tn, n)
+		}
+	}
+	for _, l := range langs {
+		if obj[l] == "" {
+			if obj["eng"] != "" {
+				obj[l], fail[l] = obj["eng"], fail["eng"]
+			} else {
+				obj[l] = "Hunt " + n + " before time expires\r\nor deliver a Paw Pass Ticket"
+				fail[l] = "Reward hits 0, or time expires\r\nbefore hunting " + n + " " + m.names.monster(em, "eng")
+			}
+		}
+	}
+	return obj, fail
+}
+
+func numberRe(n string) *regexp.Regexp {
+	return regexp.MustCompile(`(^|[^0-9])` + regexp.QuoteMeta(n) + `([^0-9]|$)`)
+}
+func hasNumber(s, n string) bool { return numberRe(n).MatchString(s) }
+func replaceNumber(s, from, to string) string {
+	return numberRe(from).ReplaceAllString(s, "${1}"+to+"${2}")
+}
+
+// the icon the game's own quests show for Fatalis, Crimson / White Fatalis and Alatreon: a question mark
+const surpriseIcon = 42
+
+// the words before a monster's name in the game's objective lines ("Hunt a Rathalos", "Chasser 1 Rathalos", "Erjage
+// einen Rathalos.", "狩獵1頭火龍"): they go with the name, longest first
+var nameArticles = map[string][]string{
+	"eng": {"an", "a", "the", "1"},
+	"fre": {"une", "un", "les", "le", "la", "1"},
+	"ger": {"einen", "eine", "ein", "den", "die", "das", "1"},
+	"ita": {"una", "uno", "un", "il", "lo", "la", "1"},
+	"spa": {"a una", "a un", "una", "un", "al", "el", "la", "1"},
+	"chT": {"1頭", "1隻", "一頭", "一隻"},
+	"chS": {"1头", "1只", "一头", "一只"},
+}
+
+// a line without the monster's name (and the article or count of one before it): "Hunt a Rathalos" -> "Hunt",
+// "Hunt 2 before ... hunting 2 Gendrome" keeps its count
+func stripName(line, name, lang string) string {
+	if name == "" {
+		return line
+	}
+	cjk := lang == "chT" || lang == "chS"
+	for k := 0; k < 5; k++ {
+		i := strings.Index(line, name)
+		if i < 0 {
+			break
+		}
+		pre, post := strings.TrimRight(line[:i], " "), strings.TrimLeft(line[i+len(name):], " ")
+		for _, a := range nameArticles[lang] {
+			if pre == a {
+				pre = ""
+				break
+			}
+			if cjk && strings.HasSuffix(pre, a) || !cjk && strings.HasSuffix(pre, " "+a) {
+				pre = strings.TrimRight(strings.TrimSuffix(pre, a), " ")
+				break
+			}
+		}
+		sep := ""
+		if !cjk && pre != "" && post != "" && !strings.ContainsAny(post[:1], "\r\n.,;:!?)") {
+			sep = " "
+		}
+		line = pre + sep + post
+	}
+	return line
+}
+
+// the quest's texts for the other hunters online (a Surprise quest): its objective without the monster, the rest as
+// it is. A one-target objective keeps the game's own verb ("Hunt", "Chasser", "Erjage.", "狩獵"); a Hunt-A-Thon's
+// lines lose the name the maker put in them (their kill count stays); "Hunt all large monsters" names none.
+func (m *Maker) hiddenTexts(gmds map[string][]byte, s *Spec, id int) (map[string][]byte, error) {
+	out := map[string][]byte{}
+	for _, l := range langs {
+		strs, err := gmdStrings(gmds[l])
+		if err != nil || len(strs) < 7 {
+			return nil, fmt.Errorf("the %s text could not be read back", l)
+		}
+		switch s.Objective {
+		case "all":
+		case "huntathon":
+			for _, i := range []int{4, 5} {
+				for _, b := range s.Bosses {
+					strs[i] = stripName(strs[i], m.names.monster(b.Em, l), l)
+					strs[i] = stripName(strs[i], m.names.monster(b.Em, "eng"), l)
+				}
+			}
+		default:
+			strs[4] = verbOnly(strs[4], l)
+		}
+		out[l] = gmdBuild(fmt.Sprintf("questData_%07d", id), strs, gmdUnk(gmds[l]))
+	}
+	return out, nil
+}
+
+// the verb of a one-target objective line: its first word ("Hunt a Rathalos" -> "Hunt"; German keeps the line's
+// full stop: "Erjage einen Rathalos." -> "Erjage."), in Chinese its first two characters ("狩獵1頭火龍" -> "狩獵")
+func verbOnly(line, lang string) string {
+	if lang == "chT" || lang == "chS" {
+		if r := []rune(strings.TrimSpace(line)); len(r) > 2 {
+			return string(r[:2])
+		}
+		return line
+	}
+	w := strings.Fields(line)
+	if len(w) < 2 {
+		return line
+	}
+	v := strings.TrimRight(w[0], ",;:")
+	if strings.HasSuffix(strings.TrimSpace(line), ".") && !strings.HasSuffix(v, ".") {
+		v += "."
+	}
+	return v
 }
 
 func (m *Maker) save(s *Spec) (*built, error) {
@@ -957,9 +1533,134 @@ func (m *Maker) save(s *Spec) (*built, error) {
 			return nil, err
 		}
 	}
+	if !s.Surprise { // (a Surprise quest no more: its hidden version goes)
+		for _, f := range append([]string{m.surprisePath(b.id)}, m.hiddenGMDPaths(b.id)...) {
+			if err := os.Remove(f); err != nil && !os.IsNotExist(err) {
+				return nil, err
+			}
+		}
+	}
 	if s.ID != 0 && s.ID != b.id && m.ix.Mine[s.ID] != nil { // moved to the other ID range
 		m.delete(s.ID)
 	}
 	m.ix.rescanMine(m.in)
 	return b, nil
+}
+
+// a capture quest's supply table: quest\supp\supp_<its ID>
+func suppName(id int) string { return fmt.Sprintf("supp_%07d", id) }
+
+// the capture items the game's capture quests supply (their box at the start in Low Rank, a delivery above it)
+var captureItems = [][2]int{{0x6b9, 1}, {0x49, 3}, {0x83, 4}} // EZ Shock Trap, Tranq Bomb, Tranq S
+
+// the Paw Pass Ticket (item 0x6c6): a Hunt-a-thon's delivery 2 brings one (the game's 407, 411...; 11349 four)
+const pawPass = 0x6c6
+
+// a supply table (float 1.0, u32 1, 40 x {u16 item, u8 count, u8 mark}: the box at the start, then from each entry
+// marked with a delivery's label (questData +0x58) that delivery's items; the game's tables put a delivery's mark
+// anywhere but the last one's at entry 32) made a quest's own: `add` in the box at the start (a capture quest's
+// capture items), and with `ticket` a Paw Pass Ticket in delivery 2 (into its block, else a block of its own before
+// the others). The deliveries move down over their empty entries, the one from entry 32 kept there when the rest
+// fits before it.
+func ownSupp(b []byte, add [][2]int, ticket bool) ([]byte, error) {
+	const n = 40
+	if len(b) != 8+4*n {
+		return nil, fmt.Errorf("%d bytes, not %d", len(b), 8+4*n)
+	}
+	type ent struct{ item, count, mark, at int }
+	es := make([]ent, n)
+	first := n
+	for i := range es {
+		o := 8 + 4*i
+		es[i] = ent{int(binary.LittleEndian.Uint16(b[o:])), int(b[o+2]), int(b[o+3]), i}
+		if es[i].mark != 0 && first == n {
+			first = i
+		}
+	}
+	var box []ent
+	for _, e := range es[:first] {
+		if e.item != 0 && !(ticket && e.item == pawPass) { // (a Hunt-A-Thon's ticket only in delivery 2: the
+			box = append(box, e) // game's tour tables have one in the box, which would clear the quest at once)
+		}
+	}
+	for _, c := range add {
+		found := false
+		for i := range box {
+			if box[i].item == c[0] {
+				box[i].count, found = max(box[i].count, c[1]), true
+			}
+		}
+		if !found {
+			box = append(box, ent{c[0], c[1], 0, -1})
+		}
+	}
+	var rest []ent // the deliveries without their empty entries (a mark stays)
+	for _, e := range es[first:] {
+		if e.item != 0 || e.mark != 0 {
+			rest = append(rest, e)
+		}
+	}
+	if ticket { // no ticket in another delivery (an entry that starts one keeps its mark)
+		in2 := false
+		for i := range rest {
+			if rest[i].mark != 0 {
+				in2 = rest[i].mark == 2
+			}
+			if rest[i].item == pawPass && !in2 {
+				rest[i].item, rest[i].count = 0, 0
+			}
+		}
+		var kept []ent
+		for _, e := range rest {
+			if e.item != 0 || e.mark != 0 {
+				kept = append(kept, e)
+			}
+		}
+		rest = kept
+	}
+	if ticket {
+		blk := -1 // delivery 2's block: from its mark to the next one
+		for i, e := range rest {
+			if e.mark == 2 {
+				blk = i
+				break
+			}
+		}
+		have := false
+		for i := blk; blk >= 0 && i < len(rest) && (i == blk || rest[i].mark == 0); i++ {
+			have = have || rest[i].item == pawPass
+		}
+		switch {
+		case have:
+		case blk >= 0:
+			rest = append(rest[:blk+1], append([]ent{{pawPass, 1, 0, -1}}, rest[blk+1:]...)...)
+		default:
+			rest = append([]ent{{pawPass, 1, 2, -1}}, rest...)
+		}
+	}
+	out := append([]ent(nil), box...)
+	pin := -1 // the entry of rest that was at 32, the last delivery's place in the game's tables
+	for i, e := range rest {
+		if e.at == 32 && e.mark != 0 {
+			pin = i
+		}
+	}
+	if pin >= 0 && len(box)+pin <= 32 && 32+len(rest)-pin <= n {
+		out = append(out, rest[:pin]...)
+		out = append(out, make([]ent, 32-len(out))...)
+		out = append(out, rest[pin:]...)
+	} else if len(out)+len(rest) <= n {
+		out = append(out, rest...)
+	} else if ticket {
+		return nil, errors.New("no room for the Paw Pass Ticket")
+	} else {
+		return nil, errors.New("no room for the capture items")
+	}
+	out = append(out, make([]ent, n-len(out))...)
+	nb := append([]byte(nil), b[:8]...)
+	for _, e := range out {
+		nb = binary.LittleEndian.AppendUint16(nb, uint16(e.item))
+		nb = append(nb, byte(e.count), byte(e.mark))
+	}
+	return nb, nil
 }

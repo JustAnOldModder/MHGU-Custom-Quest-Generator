@@ -37,6 +37,11 @@ type Boss struct {
 	Size    int `json:"size"`
 	SizeTbl int `json:"sizeTbl"`
 	Stam    int `json:"stam"`
+	// the options Aura carries (special.go): read from it, and Aura made from them when the quest is saved
+	Hyper   bool `json:"hyper"`
+	Enraged bool `json:"enraged"`
+	// the start area chosen (areas.go; not in the record: its spawn file), 0 = the usual one
+	Area int `json:"area"`
 }
 
 type QD struct {
@@ -77,8 +82,13 @@ func (q *QD) Clone() *QD     { return &QD{q.Bytes()} }
 
 func (q *QD) Boss(k int) Boss {
 	o := 0x64 + 13*k
-	return Boss{q.u16(o), q.u8(o + 2), q.u8(o + 3), q.u8(o + 4), q.u8(o + 5), q.u8(o + 6), q.u8(o + 7), q.u8(o + 8),
-		q.u16(o + 9), q.u8(o + 11), q.u8(o + 12)}
+	b := Boss{Em: q.u16(o), Sub: q.u8(o + 2), Aura: q.u8(o + 3), Restore: q.u8(o + 4), HP: q.u8(o + 5), Atk: q.u8(o + 6),
+		Oth: q.u8(o + 7), Diff: q.u8(o + 8), Size: q.u16(o + 9), SizeTbl: q.u8(o + 11), Stam: q.u8(o + 12)}
+	b.Hyper, b.Enraged = decodeAura(b.Em, b.Aura)
+	if o := q.u32(qdOptions) >> (2 * k); b.Em != 0 { // (the option field: special.go)
+		b.Enraged = b.Enraged || o&optEnraged != 0
+	}
+	return b
 }
 
 func (q *QD) SetBoss(k int, b Boss) {
