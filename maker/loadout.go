@@ -49,6 +49,7 @@ type ArenaSet struct {
 	Bowgun   int           `json:"bowgun"` // 0 none, 1 scope, 2 barrel, 3 silencer or shield, 4 scope and barrel, 5 scope and silencer or shield
 	Style    int           `json:"style"`
 	Arts     [3]int        `json:"arts"`
+	SP       int           `json:"sp"` // the art that is SP: 1..3 its place in Arts, 0 none
 	Charm    ArenaCharm    `json:"charm"`
 	Kinsect  ArenaKinsect  `json:"kinsect"`
 	Armor    [5]ArenaPiece `json:"armor"`
@@ -66,6 +67,7 @@ type Loadout struct {
 const (
 	aceEntry = 942
 	aceSet   = 182
+	aceSP    = 939 // 3 bytes (main 0x3c1e70): for art place k, bit s: loadout s has it as SP
 )
 
 // slots: the talismans' slots from our .ace (nil: unknown, -1)
@@ -84,6 +86,11 @@ func decodeEntry(e []byte, slots []byte) *Loadout {
 			x.WDecos[k], x.Arts[k] = u16(o+4+2*k), u16(o+12+2*k)
 		}
 		x.Bowgun, x.Style = int(e[o+10]), int(e[o+11])
+		for k := 2; k >= 0; k-- {
+			if e[aceSP+k]>>s&1 != 0 {
+				x.SP = k + 1
+			}
+		}
 		b := e[o+18:]
 		x.Charm.S1, x.Charm.P1, x.Charm.S2, x.Charm.P2 = int(b[0]), int(int8(b[1])), int(b[2]), int(int8(b[3]))
 		x.Kinsect.Type, x.Kinsect.Level = int(b[4]), int(b[5])
@@ -125,9 +132,13 @@ func encodeEntry(base []byte, id int, l *Loadout) []byte {
 		put32(5+4*k, l.Times[k])
 		put32(17+4*k, l.Points[k])
 	}
+	e[aceSP], e[aceSP+1], e[aceSP+2] = 0, 0, 0
 	for s := 0; s < 5; s++ {
 		o := 29 + aceSet*s
 		x := &l.Sets[s]
+		if x.SP > 0 && x.SP <= 3 && x.Arts[x.SP-1] != 0 {
+			e[aceSP+x.SP-1] |= 1 << s
+		}
 		e[o], e[o+1] = byte(x.Weapon), byte(x.Level)
 		put16(o+2, x.WeaponID)
 		for k := 0; k < 3; k++ {
@@ -177,6 +188,13 @@ func (g *Gear) fromGame(e []byte, slots []byte) *Loadout {
 			if x.Armor[p].Series == 0 {
 				x.Armor[p] = ArenaPiece{} // (the game ignores the rest)
 			}
+		}
+		n := 0
+		for k := 0; k < 3; k++ {
+			n += int(e[aceSP+k]>>s) & 1
+		}
+		if n > 1 {
+			x.Notes = append(x.Notes, "Hunter Arts: only the first of its SP arts is kept (the maker allows one)")
 		}
 		c, note := g.fixCharm(x.Charm)
 		x.Charm = c
@@ -264,6 +282,9 @@ func (g *Gear) checkLoadout(l *Loadout, minutes int) error {
 		}
 		if n > g.Styles[x.Style].Arts {
 			return bad("%s Style allows %d Hunter Art%s", g.Styles[x.Style].Name, g.Styles[x.Style].Arts, plural(g.Styles[x.Style].Arts))
+		}
+		if x.SP < 0 || x.SP > 3 || x.SP > 0 && x.Arts[x.SP-1] == 0 {
+			return bad("the SP art is not one of its Hunter Arts")
 		}
 		if err := g.charmLegal(x.Charm); err != nil {
 			return bad("talisman: %v", err)

@@ -238,3 +238,21 @@ Plugin build 30 and maker test 16, with "Usual" taken out of the start area list
 and the version lines set to 1.5: plugin build 31, maker 1.5, built from the published source. The release holds no
 quests, at the author's request, so that copying it over 1.4 keeps everyone's own; the 18 EX hunts stay in the
 repository (`mod/romfs`).
+
+## 13. Custom Quest 1.6 (maker tests 17-35, plugin builds 31-32)
+
+Made and tested on 25 and 26 December 2026.
+
+- Tests 17-21: Elzelion and the Estrellians, read from the player's own mods. Their bodies stay, so they come last
+  or must be there from the start; an Estrellian needs its butterfly in the quest (without it the game crashed).
+- Tests 22-25: the Frontier monsters, the MHXR monsters and the two Lightennas.
+- Test 26: a quest with a missing loose file left the game loading for ever. The maker writes such files back from
+  the quest's archive, and plugin build 32 leaves the quest off the list until then.
+- Test 27: the Lightennas' bodies stay.
+- Tests 28-29: the SP art of an Arena loadout; each monster's HP in its stats.
+- Tests 31-33: the supply box, edited slot by slot. A slot holds no more than a hunter carries. A delivery's label
+  is its condition: 1 timed, 2 a hunt, 3 a delivery of items, 4 the subquest.
+- Tests 34-35: subquests (questData +0x29, their reward table in questLink 12) and the delivery conditions. The
+  "after a hunt" delivery was taken out again: the subquest one does the same.
+
+Test 30 (the mod monsters' quest board icons) was set aside and is not in 1.6.

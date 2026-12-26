@@ -92,10 +92,19 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-
 .pouch .it { display: flex; gap: 6px; }
 .pouch .it input[type=text] { flex: 1; min-width: 0; }
 .pouch .it input[type=number] { flex: 0 0 62px; width: 62px; padding: 7px 5px; }
+#supplyrows .pouch { grid-template-columns: repeat(auto-fill, minmax(285px, 1fr)); }
+#supplyrows .it button { flex: 0 0 auto; }
+#supplyrows input:disabled { opacity: .7; }
+#supplyrows select { width: auto; min-width: 220px; }
 #settabs { margin-top: 4px; }
 #grades .field { margin: 0; }
 input.bad { border-color: var(--bad); }
 .where code { color: var(--text); background: var(--panel2); padding: 1px 5px; border-radius: 4px; }
+.artpick { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; margin-right: 8px; }
+.artpick input { width: auto; }
+.gear .cells > .artpick { flex: 1 1 208px; margin: 0; }
+.artpick select { flex: 1; min-width: 0; }
+.hpval { white-space: nowrap; font-size: 15px; font-weight: 600; color: var(--accent2); }
 </style>
 </head>
 <body>
@@ -176,6 +185,26 @@ input.bad { border-color: var(--bad); }
       <div class="row" style="margin-top:8px">
         <label class="check"><input type="checkbox" id="small" checked> Small monsters on the map</label>
       </div>
+    </div>
+
+    <div class="card" id="subcard">
+      <h2>Subquest</h2>
+      <div class="field"><label for="subsel">Subquest</label><select id="subsel"></select>
+        <div class="hint">Wound a part, mount and topple, or (in a Hunt all quest) hunt one of its monsters. Wounds are offered for monsters that have one in the game.</div></div>
+      <div class="row" id="subpay">
+        <div class="field"><label for="submoney">Subquest reward (z)</label><input type="number" id="submoney" min="0" max="9999999"></div>
+        <div class="field"><label for="subhrp">Subquest HR points</label><input type="number" id="subhrp" min="0" max="99999"></div>
+        <div class="field"><label for="subpoints">Subquest Wycademy points</label><input type="number" id="subpoints" min="0" max="99999"></div>
+      </div>
+    </div>
+
+    <div class="card" id="supplycard">
+      <h2>Supply box</h2>
+      <div class="balbox">
+        <label class="check"><input type="checkbox" id="suppauto" checked> The usual supplies</label>
+        <div class="hint">What the game's quest of this kind supplies. Untick to change it: amounts, removing items, adding your own. A slot holds no more than a hunter can carry; the box has 40 slots in all.</div>
+      </div>
+      <div id="supplyrows"></div>
     </div>
 
     <div class="card">
@@ -261,6 +290,7 @@ function kaHunt() { return spec.objective === "all" && kaIn(); }
 function kaToEnd() { // (the list in the order the monsters come in)
   const i = spec.bosses.findIndex(b => b.em === KA);
   if (spec.objective === "all" && i >= 0 && i < spec.bosses.length - 1) spec.bosses.push(spec.bosses.splice(i, 1)[0]);
+  if (spec.objective === "all") spec.bosses = spec.bosses.filter(b => !isMod(b.em)).concat(spec.bosses.filter(b => isMod(b.em)));
 }
 
 function setMsg(text, kind) { const m = $("msg"); m.textContent = text || ""; m.className = kind || ""; }
@@ -298,6 +328,8 @@ function loadGear() {
     let h = "";
     for (const [id, t] of [["dl-items", 0], ["dl-ammo", 1], ["dl-coat", 4]])
       h += `<datalist id="${id}">` + Object.keys(G.itemByName[t]).sort().map(n => `<option value="${esc(n)}">`).join("") + "</datalist>";
+    G.supplyByName = Object.assign({ "Map": 1715, "Guild Flag": 2116 }, G.itemByName[4], G.itemByName[1], G.itemByName[0]);
+    h += `<datalist id="dl-supp">` + Object.keys(G.supplyByName).sort().map(n => `<option value="${esc(n)}">`).join("") + "</datalist>";
     document.body.insertAdjacentHTML("beforeend", h);
     return G;
   }).catch(e => { D.gearError = "The loadout editor needs the game's gear tables: " + e.message; return null; });
@@ -355,7 +387,7 @@ function decoSize(ids) { return ids.reduce((n, id) => n + (id && G.decoBy[id] ? 
 function fitDecos(ids, slots) { ids = ids.slice(); for (let j = 2; j >= 0 && decoSize(ids) > slots; j--) ids[j] = 0; return ids; }
 function blankPiece() { return { series: 0, level: 0, decos: [0, 0, 0] }; }
 function blankSet() {
-  const x = { weapon: 7, weaponId: 0, level: 1, wdecos: [0, 0, 0], bowgun: 0, style: 0, arts: [0, 0, 0], charm: noCharm(),
+  const x = { weapon: 7, weaponId: 0, level: 1, wdecos: [0, 0, 0], bowgun: 0, style: 0, arts: [0, 0, 0], sp: 0, charm: noCharm(),
     kinsect: { type: 0, level: 0, stats: [0, 0, 0] }, armor: [0, 1, 2, 3, 4].map(blankPiece),
     pouch: Array.from({ length: 24 }, () => ({ item: 0, count: 0 })), ammo: Array.from({ length: 8 }, () => ({ item: 0, count: 0 })) };
   setWeaponType(x, 7); fixSet(x);
@@ -388,6 +420,7 @@ function fixSet(x) {
     if (!r || j >= n || r.weapon && r.weapon !== x.weapon || groups.includes(r.group)) return 0;
     groups.push(r.group); return a;
   });
+  if (!(x.sp >= 1 && x.sp <= 3 && x.arts[x.sp - 1])) x.sp = 0;
   x.charm = fixCharm(x.charm);
   if (x.weapon === 20) {
     let k = G.kinsectBy[x.kinsect.type];
@@ -451,7 +484,8 @@ function artSelects(x) {
   for (let j = 0; j < G.styles[x.style].arts; j++) {
     const used = x.arts.filter((a, k) => k !== j && a).map(a => G.artBy[a] && G.artBy[a].group), o = [[0, "(no Hunter Art)"]];
     for (const a of G.arts) if ((!a.weapon || a.weapon === x.weapon) && !used.includes(a.group)) o.push([a.id, a.name]);
-    h += sel("art", o, x.arts[j], "", j);
+    h += `<span class="artpick">` + sel("art", o, x.arts[j], "", j) +
+      `<label class="check" title="SP art: one of the loadout's arts at most"><input type="checkbox" data-k="sp" data-i="${j}" ${x.sp === j + 1 ? "checked" : ""}${x.arts[j] ? "" : " disabled"}> SP</label></span>`;
   }
   return h;
 }
@@ -519,6 +553,7 @@ function onSetChange(e) {
     case "bowgun": x.bowgun = v; break;
     case "style": x.style = v; break;
     case "art": x.arts[i] = v; break;
+    case "sp": x.sp = el.checked ? i + 1 : 0; break;
     case "charm": x.charm = v < 0 ? noCharm() : Object.assign(x.charm, { kind: [1, 3, 5, 8][v] }); break;
     case "s1": x.charm.s1 = v; break;
     case "p1": x.charm.p1 = v; break;
@@ -597,16 +632,39 @@ function renderStars() {
     (spec.star === MUSOU ? " Musou: above EX. The monsters' HP and attack rows start at their maximum (with Balance off you can change them) and each is the largest gold crown it can be, unless you change its size. The game shows it as an EX quest." : "");
 }
 
+// a mod's monster: its body stays, so it comes in last in Hunt all, one of them or two together (the maker's checkMod)
+function isMod(em) { return !!(monByEm[em] || {}).stays; } // (a mod monster whose body stays)
+function modCount() { return spec.bosses.filter(b => isMod(b.em)).length; }
+function hasPair() { return spec.bosses.some(b => (monByEm[b.em] || {}).extra); } // (an Estrellian and its butterfly)
+function hasStart() { return spec.bosses.some(b => (monByEm[b.em] || {}).atStart); } // (Elzelion, most Frontier monsters)
+function modPair() { return modCount() === 2 && !hasStart() && !hasPair(); } // (two that come in last: together)
+// whether a Hunt all can have monster m in the place of sel
+function fitsAll(m, sel) {
+  const rest = spec.bosses.map(b => b.em); const i = rest.indexOf(sel); if (i >= 0) rest.splice(i, 1);
+  if (!m.stays) return !(m.em === KA && rest.some(isMod)) && !(rest.some(e => (monByEm[e] || {}).extra) && spec.bosses.length > 4);
+  if (rest.includes(KA)) return false;
+  if (m.atStart) return spec.bosses.length === 2 && !rest.some(e => (monByEm[e] || {}).extra);
+  if (m.extra) return !rest.some(isMod) && spec.bosses.length <= 4;
+  if (rest.some(e => (monByEm[e] || {}).extra)) return false;
+  if (rest.some(e => (monByEm[e] || {}).atStart)) return spec.bosses.length === 2;
+  return rest.filter(isMod).length < 2;
+}
+
 function monOptions(sel) {
   const kaOff = spec.objective === "huntathon" || spec.objective === "all" && (kaIn() || spec.bosses.length > 4); // (one Ahtal-Ka: KA)
   const ok = m => m.em === sel || !((spec.objective === "all" || spec.objective === "huntathon") && m.fixed) // (one-map monsters: one target only)
-    && !(m.em === KA && kaOff);
-  const gu = D.monsters.filter(m => !m.de && ok(m)), de = D.monsters.filter(m => m.de && ok(m));
+    && !(m.em === KA && kaOff) && !(m.stays && spec.objective === "huntathon") && !(spec.objective === "all" && !fitsAll(m, sel));
+  const gu = D.monsters.filter(m => !m.de && !m.mod && ok(m)), de = D.monsters.filter(m => m.de && ok(m)), mods = D.monsters.filter(m => m.mod && ok(m));
   let h = "";
   for (const m of gu) h += `<option value="${m.em}"${m.em === sel ? " selected" : ""}>${esc(m.name)}</option>`;
   if (de.length) {
     h += `<optgroup label="DE monsters">`;
     for (const m of de) h += `<option value="${m.em}"${m.em === sel ? " selected" : ""}>${esc(m.name)}</option>`;
+    h += `</optgroup>`;
+  }
+  if (mods.length) {
+    h += `<optgroup label="Mod monsters">`;
+    for (const m of mods) h += `<option value="${m.em}"${m.em === sel ? " selected" : ""}>${esc(m.name)}</option>`;
     h += `</optgroup>`;
   }
   return h;
@@ -623,6 +681,14 @@ function mult(row, col) {
   return "\u00d7" + r[col].toFixed(2);
 }
 
+// the monster's HP (display only): base x its row's multiplier, cut; a quest's variance (diff) rolls rows around it
+function hpText(m, b) {
+  if (!m.baseHP || !D.nando.length) return "HP unknown (the monster's file was not found)";
+  const at = r => Math.trunc(Math.fround(Math.fround(D.nando[Math.min(Math.max(r, 0), D.nando.length - 1)][0]) * m.baseHP)); // (in floats, as the game)
+  const lo = at(b.hp - (b.diff || 0)), hi = at(b.hp + (b.diff || 0));
+  return (lo === hi ? lo.toLocaleString("en-US") : lo.toLocaleString("en-US") + " \u2013 " + hi.toLocaleString("en-US")) + " HP";
+}
+
 function renderMons() {
   const box = $("mons"); box.innerHTML = "";
   const auto = $("auto").checked, multi = spec.objective === "all", hat = spec.objective === "huntathon";
@@ -631,29 +697,33 @@ function renderMons() {
     const d = document.createElement("div"); d.className = "mon";
     const tag = multi ? `Monster ${i + 1}` : "Target";
     const warn = [];
-    if (m.ranks && m.ranks.length && !m.ranks.includes(rankOf(spec.star))) warn.push(`The game has no ${rankName(spec.star)} quest with it.`);
+    if (!m.mod && m.ranks && m.ranks.length && !m.ranks.includes(rankOf(spec.star))) warn.push(`The game has no ${rankName(spec.star)} quest with it.`);
     if (!monByEm[b.em]) warn.push(`${monName(b.em)} is no longer offered by the maker: choose another monster, or delete this quest.`);
     if (m.de) warn.push("DE monster: the quest needs MHGU Definitive Edition installed to work.");
+    if (m.mod) warn.push(`Needs the ${m.mod} mod and the SDK, for every player.`);
+    if (m.atStart && multi) warn.push("It can't be spawned after another monster: a Hunt all with it has 2 monsters, both at once.");
+    if (m.extra && multi) warn.push("It comes in last with its butterfly, which takes one of the 5 places. The quest is complete when it falls.");
+    if (m.stays && !m.atStart && !m.extra && multi) warn.push("Its body stays, so it comes in last. A second monster like this comes in together with it.");
     if (b.size < 50 || b.size > 200) warn.push(`Size ${b.size}%: below 50% or above 200%, a monster may misbehave in the game (hitboxes, camera, walls).`);
     if (spec.objective === "capture" && m.noCapture) warn.push(`The game never lets you capture ${m.name}: this quest can't be cleared.`);
     if (b.em === KA) warn.push(hat ? "Ahtal-Ka can't be in a Hunt-A-Thon: choose another monster." : multi
       ? "Ahtal-Neset comes with Ahtal-Ka, as in the game's own Ahtal-Ka quests: the maker adds it, so this quest takes at most 4 monsters. They come in last, together, once the others are down, and the quest is complete when Ahtal-Ka falls."
       : "Ahtal-Neset comes with Ahtal-Ka, as in the game's own Ahtal-Ka quests: the maker adds it.");
-    if (b.enraged) warn.push(ENRAGED_NOTE);
+    if (b.enraged && !m.mod) warn.push(ENRAGED_NOTE);
     d.innerHTML = `
       <div class="head"><span class="tag">${tag}</span><select data-k="em">${monOptions(b.em)}</select>
         ${m.hyperOK ? `<label class="check"><input type="checkbox" data-k="hyper" ${b.hyper ? "checked" : ""}> Hyper</label>` : ""}
-        <label class="check" title="${esc(enragedHint(b.em))}"><input type="checkbox" data-k="enraged" ${b.enraged ? "checked" : ""}> Always Enraged</label>
+        ${m.mod ? "" : `<label class="check" title="${esc(enragedHint(b.em))}"><input type="checkbox" data-k="enraged" ${b.enraged ? "checked" : ""}> Always Enraged</label>`}
         ${multi && spec.bosses.length > 2 ? `<button class="btn small" data-rm="1">Remove</button>` : ""}</div>
       ${warn.length ? `<div class="notes">${warn.map(esc).join(" ")}</div>` : ""}
       ${areaField(b)}
       <details ${auto ? "" : "open"}><summary>Stats${auto ? " (balanced for you)" : ""}</summary>
       <div class="stats">
-        <div><label>HP row</label><input type="number" data-k="hp" min="0" max="140" value="${b.hp}" class="bal"><div class="mult">HP ${mult(b.hp, 0)}</div></div>
+        <div><label>HP row</label><input type="number" data-k="hp" min="0" max="140" value="${b.hp}" class="bal"><div class="mult">HP ${mult(b.hp, 0)}</div><div class="hpval">${hpText(m, b)}</div></div>
         <div><label>Attack row</label><input type="number" data-k="atk" min="0" max="140" value="${b.atk}" class="bal"><div class="mult">Attack ${mult(b.atk, 1)}</div></div>
         <div><label>Size %</label><input type="number" data-k="size" min="1" max="65535" value="${b.size}"></div>
         ${m.deviant || b.sub ? `<div><label>${m.deviant ? "AI tier (0-2, 2 = EX)" : "Subtype"}</label><input type="number" data-k="sub" min="0" max="${m.deviant ? 2 : 255}" value="${b.sub}" class="bal"></div>` : ""}
-      </div><div class="hint">HP and attack rows: the game's table goes from 0 to ${maxRow()}; a row past it becomes its first or last.<br>Size: at 100% the monster's size is random, as in the game's quests (crowns included); any other value makes it exactly that size.</div></details>
+      </div><div class="hint">HP and attack rows: the game's table goes from 0 to ${maxRow()}; a row past it becomes its first or last.<br>HP: for one hunter, before the Recomp's Monster HP setting; a range means the game rolls it each time.<br>Size: at 100% the monster's size is random, as in the game's quests (crowns included); any other value makes it exactly that size.</div></details>
       ${hat ? `<div class="row" style="margin-top:10px">
         <div class="field" style="margin:0"><label>Monsters in all (restore)</label><input type="number" data-k="restore" min="1" max="${MAX_RESTORE}" value="${b.restore}"></div>
         <div class="field" style="margin:0"><label>Kills for the Paw Pass Ticket</label><input type="number" data-hat="kills" min="1" max="${b.restore}" value="${spec.kills}"></div>
@@ -679,6 +749,13 @@ function renderMons() {
         b[k] = +el.value; dirty = true; renderMons();
       };
     });
+    const row = d.querySelector('input[data-k="hp"]'); // (the HP follows the row as it is typed)
+    row.oninput = () => {
+      if (row.value === "") return;
+      const r = clampRow(row.value, b.hp);
+      d.querySelector(".hpval").textContent = hpText(m, { hp: r, diff: b.diff });
+      row.nextElementSibling.textContent = "HP " + mult(r, 0);
+    };
     const kills = d.querySelector("[data-hat]");
     if (kills) kills.onchange = () => { spec.kills = clampInt(kills.value, 1, b.restore, spec.kills); dirty = true; renderMons(); };
     const rm = d.querySelector("[data-rm]");
@@ -687,7 +764,7 @@ function renderMons() {
   });
   box.querySelectorAll(".bal").forEach(el => el.disabled = auto);
   $("multirow").style.display = multi ? "" : "none";
-  $("addmon").disabled = spec.bosses.length >= (kaIn() ? 4 : 5); // (Ahtal-Neset takes a place: KA)
+  $("addmon").disabled = spec.bosses.length >= (hasStart() ? 2 : kaIn() || hasPair() ? 4 : 5); // (Ahtal-Neset, a butterfly: a place)
   renderSpawn();
 }
 
@@ -707,6 +784,32 @@ function spawnKey(v, n) {
 }
 function splitsFor(n) {
   const out = [], seen = new Set();
+  if (hasStart()) return [{ v: 8, key: "pairs", label: "Both at once" }];
+  if (hasPair()) { // the Estrellian and its butterfly: together, as the last group
+    D.spawn.forEach((t, v) => {
+      const w = v === 8 ? null : wavesOf(v, n + 1);
+      if (!w || w[w.length - 1] !== 2 || seen.has(w.join(","))) return;
+      seen.add(w.join(","));
+      let i = 0;
+      const list = spec.bosses.flatMap(b => (monByEm[b.em] || {}).extra ? [esc(monName(b.em)), "its butterfly"] : [esc(monName(b.em))]);
+      const names = w.map(g => list.slice(i, i += g).join(" + "));
+      out.push({ v, key: w.join(","), label: names.join(", then ") });
+    });
+    return out;
+  }
+  if (modPair()) { // two mod monsters whose bodies stay: together, as the last group
+    if (n === 2) return [{ v: 8, key: "pairs", label: "Both at once" }];
+    D.spawn.forEach((t, v) => {
+      const w = v === 8 ? null : wavesOf(v, n);
+      if (!w || w[w.length - 1] !== 2 || seen.has(w.join(","))) return;
+      seen.add(w.join(","));
+      let i = 0;
+      const list = spec.bosses.map(b => esc(monName(b.em)));
+      const names = w.map(g => list.slice(i, i += g).join(" + "));
+      out.push({ v, key: w.join(","), label: names.join(", then ") });
+    });
+    return out;
+  }
   if (kaHunt()) { // Ahtal-Ka and Ahtal-Neset: the last group, of two (the maker's kaSpawnOK)
     D.spawn.forEach((t, v) => {
       const w = v === 8 ? null : wavesOf(v, n + 1);
@@ -731,15 +834,16 @@ function splitsFor(n) {
 function renderSpawn() {
   if (spec.objective !== "all") return;
   const n = spec.bosses.length, opts = splitsFor(n);
-  const cur = opts.find(o => o.v === spec.spawn) || (!kaHunt() && opts.find(o => o.key === spawnKey(spec.spawn, n))) || opts[0];
+  const cur = opts.find(o => o.v === spec.spawn) || (!kaHunt() && !hasPair() && opts.find(o => o.key === spawnKey(spec.spawn, n))) || opts[0];
   spec.spawn = cur.v;
   $("spawn").innerHTML = opts.map(o => `<option value="${o.v}"${o.v === cur.v ? " selected" : ""}>${o.label}</option>`).join("");
 }
 
 function knownStages() {
-  const lists = spec.bosses.map(b => (monByEm[b.em] || {}).stages || []);
+  // (a mod's monster works on any map: with a game monster, the game monster's maps count)
+  const game = spec.bosses.filter(b => !(monByEm[b.em] || {}).mod), lists = (game.length ? game : spec.bosses).map(b => (monByEm[b.em] || {}).stages || []);
   if (!lists.length) return [];
-  const known = lists.reduce((a, l) => a.filter(s => l.includes(s)));
+  const known = game.length ? lists.reduce((a, l) => a.filter(s => l.includes(s))) : [...new Set(lists.flat())];
   if (spec.arena) for (const st of D.arenaStages || []) if (!known.includes(st)) known.push(st); // the Arena's maps
   return known;
 }
@@ -839,13 +943,159 @@ function rewardHint() {
   h.className = f !== r ? "hint warn" : "hint";
 }
 
+// the subquest: the game's own, for the quest's monsters (/api/subquests)
+let subOpts = null, subKey = "", subSeq = 0;
+function otherMonsters() {
+  if (spec.objective === "huntathon") return [];
+  const ems = spec.objective === "all" ? spec.bosses.map(b => b.em) : spec.bosses.slice(1).map(b => b.em).filter(e => e !== spec.bosses[0].em);
+  return [...new Set(ems)];
+}
+const sameSub = (a, b) => a && b && a.type === b.type && a.em === b.em && a.count === b.count;
+function renderSub() {
+  $("subcard").style.display = spec.arena ? "none" : "";
+  if (spec.arena) return;
+  const q = { star: spec.star, objective: spec.objective, arena: 0, bosses: spec.bosses }, key = JSON.stringify([q.star, q.objective, q.bosses.map(b => b.em)]);
+  if (key !== subKey) {
+    subKey = key; subOpts = null;
+    const seq = ++subSeq;
+    api("/api/subquests", q).then(o => {
+      if (seq !== subSeq) return;
+      subOpts = o;
+      if (spec.sub && !o.some(x => sameSub(x, spec.sub))) { spec.sub = null; dirty = true; setMsg("The subquest no longer fits the monsters, so it was removed.", "err"); renderSupply(); }
+      drawSub();
+    }).catch(e => { if (seq === subSeq) { subKey = ""; setMsg(e.message, "err"); } });
+  }
+  drawSub();
+}
+function drawSub() {
+  const sel = $("subsel"), opts = subOpts || [];
+  sel.innerHTML = `<option value="-1">None</option>` + opts.map((o, i) => `<option value="${i}"${sameSub(o, spec.sub) ? " selected" : ""}>${esc(o.label.replace(/\s+/g, " "))}</option>`).join("");
+  sel.disabled = !subOpts;
+  $("subpay").style.display = spec.sub ? "" : "none";
+  if (spec.sub) { $("submoney").value = spec.sub.money; $("subhrp").value = spec.sub.hrp; $("subpoints").value = spec.sub.points; }
+}
+$("subsel").onchange = () => {
+  const o = (subOpts || [])[+$("subsel").value];
+  spec.sub = o ? { type: o.type, em: o.em, count: o.count, money: o.money, points: o.points, hrp: o.hrp } : null;
+  dirty = true; setMsg(""); drawSub(); renderSupply();
+};
+for (const [id, k, max] of [["submoney", "money", 9999999], ["subhrp", "hrp", 99999], ["subpoints", "points", 99999]])
+  $(id).onchange = () => { if (!spec.sub) return; spec.sub[k] = clampInt($(id).value, 0, max, spec.sub[k]); $(id).value = spec.sub[k]; dirty = true; };
+
+// the supply box: the usual one of the quest as set (/api/supply), or yours (spec.supply, null: the usual one)
+let suppUsual = null, suppKey = "", suppSeq = 0;
+const PAW_PASS = 1734;
+function fetchSupply() {
+  const q = Object.assign({}, spec, { supply: null, title: "", client: "", description: "" }), key = JSON.stringify(q);
+  if (key === suppKey) return;
+  suppKey = key;
+  const seq = ++suppSeq;
+  api("/api/supply", q).then(g => { if (seq === suppSeq) { suppUsual = g; drawSupply(); } })
+    .catch(e => { if (seq === suppSeq) { suppUsual = null; suppKey = ""; $("supplyrows").textContent = "The usual supplies can't be shown: " + e.message; } });
+}
+function renderSupply() {
+  $("supplycard").style.display = spec.arena ? "none" : "";
+  if (spec.arena) return;
+  if (!G) {
+    $("supplyrows").textContent = D.gearError || "Loading the game's items...";
+    $("suppauto").disabled = true;
+    if (!D.gearError) loadGear().then(() => renderSupply());
+    return;
+  }
+  if (spec.stage) fetchSupply();
+  drawSupply();
+}
+function suppName_(id) { return id === PAW_PASS ? "Paw Pass Ticket" : Object.keys(G.supplyByName).find(n => G.supplyByName[n] === id) || (G.itemBy[id] || {}).name || "Item " + id; }
+function slotMax(id) { return Math.min((G.itemBy[id] || {}).max || (G.supplyMax || {})[id] || 99, 99); }
+function drawSupply() {
+  const box = $("supplyrows"), own = !!spec.supply;
+  $("suppauto").checked = !own;
+  $("suppauto").disabled = !own && !suppUsual;
+  if (!own && !suppUsual) { box.textContent = spec.stage ? "Loading..." : "Choose a map first."; return; }
+  const shown = own ? spec.supply : suppUsual;
+  if (own && !shown.some(g => !g.label)) shown.unshift({ label: 0, items: [] });
+  if (own && spec.objective !== "huntathon") { // (delivery 2 is the Paw Pass Ticket's: its items come later instead)
+    const i = shown.findIndex(g => g.label === 2);
+    if (i >= 0) {
+      const one = shown.find(g => g.label === 1), items = shown[i].items.filter(s => s.item !== PAW_PASS);
+      if (one) { one.items.push(...items); shown.splice(i, 1); } else if (items.length) shown[i].label = 1; else shown.splice(i, 1);
+    }
+  }
+  const dis = own ? "" : " disabled";
+  if (own) { // (the Paw Pass Ticket: a Hunt-A-Thon's, in delivery 2, and no other quest's)
+    const hat = spec.objective === "huntathon";
+    for (const g of shown) if (!hat) g.items = g.items.filter(s => s.item !== PAW_PASS);
+    if (hat) {
+      let g2 = shown.find(g => g.label === 2);
+      if (!g2) shown.push(g2 = { label: 2, items: [] });
+      if (!g2.items.some(s => s.item === PAW_PASS)) g2.items.unshift({ item: PAW_PASS, count: 1 });
+    }
+  }
+  // the box's 40 slots, all deliveries together (an emptied delivery still takes one)
+  const used = shown.reduce((n, g) => n + (g.items.length || (g.label ? 1 : 0)), 0);
+  const count = `<div class="hint" id="suppcount">${used} of 40 slots used.${own && used >= 40 ? " The box is full: remove a slot to add another." : ""}</div>`;
+  const hat = spec.objective === "huntathon";
+  const when = l => !l ? "In the box from the start" : l === 2 && hat ? "Delivered after the kills you set" : l === 4 ? "Delivered after the subquest" : "Delivered later in the quest";
+  const head = (g, gi) => {
+    if (!own || !g.label || (g.label === 2 && hat)) return `<div class="sub">${when(g.label)}</div>`;
+    const free = l => l === g.label || !shown.some(x => x.label === l);
+    const opts = [[1, "Delivered later in the quest", true], [4, "Delivered after the subquest", !!spec.sub]]
+      .filter(([l, , ok]) => l === g.label || (ok && free(l)));
+    let h = `<div class="sub">Delivery</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px"><select data-suppwhen="${gi}">` +
+      opts.map(([l, t]) => `<option value="${l}"${l === g.label ? " selected" : ""}>${t}</option>`).join("") + "</select>";
+    h += `<button type="button" class="btn small" data-suppdel="${gi}">Remove delivery</button></div>`;
+    if (g.label === 4 && !spec.sub) h += `<div class="hint">The quest has no subquest, so this is left out when saved.</div>`;
+    return h;
+  };
+  const canAdd = own && shown.filter(g => g.label).length < 2;
+  box.innerHTML = count + shown.map((g, gi) => [g, gi]).sort((a, b) => a[0].label - b[0].label).map(([g, gi]) => head(g, gi) + `<div class="pouch">` +
+    g.items.map((s, i) => {
+      if (s.item) s.count = Math.min(s.count, slotMax(s.item));
+      const locked = !own || (s.item === PAW_PASS && spec.objective === "huntathon") ? " disabled" : "";
+      return `<div class="it"><input type="text" list="dl-supp" data-supp="${gi}" data-i="${i}" value="${s.item ? esc(suppName_(s.item)) : ""}" placeholder="Item name"${locked}>` +
+        `<input type="number" data-suppn="${gi}" data-i="${i}" min="1" max="${s.item ? slotMax(s.item) : 99}" value="${s.item ? s.count : ""}"${locked || (s.item ? "" : " disabled")} aria-label="Amount">` +
+        (locked ? "" : `<button type="button" class="btn small" data-suppx="${gi}" data-i="${i}" title="Remove">\u00d7</button>`) + `</div>`;
+    }).join("") + (g.items.length ? "" : `<div class="hint">Nothing.</div>`) + "</div>" +
+    (own ? `<button type="button" class="btn small" data-suppadd="${gi}" style="margin:6px 0"${used >= 40 ? " disabled" : dis}>+ Add item</button>` : "")).join("") +
+    (canAdd ? `<div><button type="button" class="btn small" id="adddel" style="margin-top:8px">+ Add a delivery</button></div>` : "");
+  box.querySelectorAll("[data-suppwhen]").forEach(el => el.onchange = () => { spec.supply[+el.dataset.suppwhen].label = +el.value; dirty = true; setMsg(""); drawSupply(); });
+  box.querySelectorAll("[data-suppdel]").forEach(el => el.onclick = () => { spec.supply.splice(+el.dataset.suppdel, 1); dirty = true; setMsg(""); drawSupply(); });
+  if ($("adddel")) $("adddel").onclick = () => {
+    const l = [1, 4].find(l => !spec.supply.some(g => g.label === l) && (l === 1 || spec.sub));
+    if (!l) { setMsg("A second delivery needs a subquest.", "err"); return; }
+    spec.supply.push({ label: l, items: [] }); dirty = true; setMsg(""); drawSupply();
+  };
+  box.querySelectorAll("[data-supp]").forEach(el => el.onchange = () => {
+    const s = spec.supply[+el.dataset.supp].items[+el.dataset.i], name = el.value.trim(), id = name ? G.supplyByName[name] : 0;
+    if (name && !id) { el.classList.add("bad"); setMsg(`\u201c${name}\u201d can't go in a supply box: only items a hunter can use or combine, ammo and coatings.`, "err"); return; }
+    if (id !== s.item) { s.item = id || 0; s.count = id ? 1 : 0; }
+    dirty = true; setMsg(""); drawSupply();
+    const n = box.querySelector(`[data-suppn="${el.dataset.supp}"][data-i="${el.dataset.i}"]`); if (id && n) { n.focus(); n.select(); }
+  });
+  box.querySelectorAll("[data-suppn]").forEach(el => el.onchange = () => {
+    const s = spec.supply[+el.dataset.suppn].items[+el.dataset.i];
+    const most = slotMax(s.item), asked = +el.value;
+    s.count = clampInt(el.value, 1, most, s.count); el.value = s.count; dirty = true;
+    setMsg(asked > most ? `A slot holds at most ${most} ${suppName_(s.item)}, what a hunter can carry. For more, add another slot.` : "", asked > most ? "err" : undefined);
+  });
+  box.querySelectorAll("[data-suppx]").forEach(el => el.onclick = () => { spec.supply[+el.dataset.suppx].items.splice(+el.dataset.i, 1); dirty = true; setMsg(""); drawSupply(); });
+  box.querySelectorAll("[data-suppadd]").forEach(el => el.onclick = () => {
+    const g = +el.dataset.suppadd; spec.supply[g].items.push({ item: 0, count: 0 }); dirty = true; drawSupply();
+    const all = box.querySelectorAll(`[data-supp="${g}"]`); if (all.length) all[all.length - 1].focus();
+  });
+}
+$("suppauto").onchange = () => {
+  spec.supply = $("suppauto").checked ? null : JSON.parse(JSON.stringify(suppUsual || []));
+  dirty = true; setMsg(""); drawSupply();
+};
+
 function renderAll() {
   $("qid").textContent = spec.id ? "Quest " + spec.id : "New";
   $("title").value = spec.title; $("client").value = spec.client; $("desc").value = spec.description; descHint();
   renderStars();
   document.querySelectorAll("#objective button").forEach(b => b.className = b.dataset.v === uiObjective() ? "on" : "");
   renderArenaCard();
-  renderStages(); renderMons(); // (the map first: a monster's start areas are the map's)
+  renderStages(); renderMons(); renderSub(); renderSupply(); // (the map first: a monster's start areas are the map's)
   $("start").value = spec.start; $("small").checked = spec.small;
   $("minutes").value = spec.minutes; $("carts").value = spec.carts;
   $("req").innerHTML = reqOptions(spec.requirement); $("req2").innerHTML = reqOptions(spec.requirement2 || 0); reqHint();
@@ -886,7 +1136,7 @@ async function applyAuto(rules) {
 function changed(rules) {
   dirty = true;
   if (spec.objective === "all") {
-    while (spec.bosses.length < 2) spec.bosses.push(spec.bosses[0].em === KA ? blankBoss(nextMonster()) : Object.assign({}, spec.bosses[0]));
+    while (spec.bosses.length < 2) spec.bosses.push(spec.bosses[0].em === KA ? blankBoss(nextMonster()) : isMod(spec.bosses[0].em) ? blankBoss(nextMonster()) : Object.assign({}, spec.bosses[0]));
     kaToEnd();
   }
   else spec.bosses = spec.bosses.slice(0, 1);
@@ -898,8 +1148,8 @@ function changed(rules) {
 // another monster for the list: one not in it yet that lives on the quest's map (no Ahtal-Ka, no one-map monster)
 function nextMonster() {
   const used = spec.bosses.map(b => b.em);
-  const next = D.monsters.find(m => !m.de && !used.includes(m.em) && m.em !== KA && !m.fixed && m.stages.includes(spec.stage))
-    || D.monsters.find(m => !m.de && !used.includes(m.em) && m.em !== KA && !m.fixed) || D.monsters[0];
+  const next = D.monsters.find(m => !m.de && !m.mod && !used.includes(m.em) && m.em !== KA && !m.fixed && m.stages.includes(spec.stage))
+    || D.monsters.find(m => !m.de && !m.mod && !used.includes(m.em) && m.em !== KA && !m.fixed) || D.monsters[0];
   return next.em;
 }
 
@@ -908,10 +1158,12 @@ function blankBoss(em) { return { em, sub: 0, aura: 0, hyper: false, enraged: fa
 function newQuest() {
   if (dirty && !confirm("Leave this quest without saving?")) return;
   origStar = 0;
-  const first = D.monsters.find(m => !m.de && m.ranks.includes(1) && m.stages.length) || D.monsters[0];
+  const first = D.monsters.find(m => !m.de && !m.mod && m.ranks.includes(1) && m.stages.length) || D.monsters[0];
   spec = { id: 0, star: 1, objective: "hunt", spawn: 0, stage: 0, start: 0, minutes: 50, carts: 3, requirement: 0, requirement2: 0,
     fee: 0, reward: 0, hrp: 0, bosses: [blankBoss(first.em)], small: true, zako: [0, 0, 0], title: "", client: "",
-    description: "", rewardFrom: 0, arena: 0, loadout: null, kills: 2, surprise: false };
+    description: "", rewardFrom: 0, arena: 0, loadout: null, kills: 2, surprise: false, supply: null, sub: null };
+  subKey = "";
+  suppUsual = null; suppKey = "";
   $("auto").checked = true;
   setMsg("");
   changed(true);
@@ -926,7 +1178,7 @@ async function openQuest(id) {
     spec.rewardFrom = spec.rewardFrom || 0;
     spec.arena = spec.arena || 0;
     spec.loadout = spec.loadout || null;
-    spec.kills = spec.kills || 2; spec.surprise = !!spec.surprise;
+    spec.kills = spec.kills || 2; spec.surprise = !!spec.surprise; spec.supply = spec.supply || null; spec.sub = spec.sub || null; suppUsual = null; suppKey = ""; subKey = "";
     curSet = 0;
     $("auto").checked = false;
     $("allmaps").checked = !!spec.stage && !knownStages().includes(spec.stage); // (its map kept, in the list or not)
@@ -993,6 +1245,9 @@ function wire() {
     const one = spec.bosses.map(x => monByEm[x.em]).find(m => m && m.fixed);
     if (b.dataset.v === "all" && one) { setMsg(`${one.name} can only be the one target of a quest.`, "err"); return; }
     if (b.dataset.v === "huntathon" && one) { setMsg(`${one.name} can't be a Hunt-A-Thon monster.`, "err"); return; }
+    const modded = spec.bosses.map(x => monByEm[x.em]).find(m => m && m.stays);
+    if (b.dataset.v === "huntathon" && modded) { setMsg(`${modded.name} can't be a Hunt-A-Thon monster: its body stays.`, "err"); return; }
+    if (b.dataset.v === "all" && modded && kaIn()) { setMsg("A mod monster and Ahtal-Ka can't be in the same quest.", "err"); return; }
     if (b.dataset.v === "arena") {
       if (spec.arena) return;
       if (D.arenaError || D.gearError) { setMsg(D.arenaError || D.gearError, "err"); return; }
@@ -1029,13 +1284,15 @@ async function start() {
   catch (e) { $("info").textContent = "Could not load: " + e.message; return; }
   D.monsters.forEach(m => monByEm[m.em] = m);
   $("ver").textContent = "v" + D.version;
-  $("info").textContent = `${D.monsters.length} monsters, ${D.stages.length} maps, from ${D.gameQuests} of the game's quests` + (D.de ? ` (with ${D.de})` : "");
+  $("info").textContent = `${D.monsters.length} monsters, ${D.stages.length} maps, from ${D.gameQuests} of the game's quests` + (D.de ? ` (with ${D.de})` : "") +
+    ` \u00b7 mod monsters: ${D.monsters.filter(m => m.mod).map(m => m.name).join(", ") || "none found"}`;
   $("where").innerHTML = `Quests are saved in <code>${esc(D.out)}</code>.<br>Game files: <code>${esc(D.game)}</code>` +
     (D.de ? `<br>DE: <code>${esc(D.de)}</code>` : "<br>DE was not found: only the game's own monsters are listed.");
   newQuest();
   if (D.moveError) setMsg(D.moveError, "err");
   else {
     const parts = [];
+    if (D.restored && D.restored.length) parts.push(`${D.restored.length} quest(s) had missing files, now restored (without them the game hangs while loading): ` + D.restored.join(", "));
     if (D.moved && D.moved.length) parts.push(`${D.moved.length} quest(s) moved to new IDs, which can be played online without the mod: ` + D.moved.join(", "));
     if (D.fixed && D.fixed.length) parts.push(`${D.fixed.length} quest(s) had one faint too many (the game adds one unless the reward is a multiple of 100 z per faint); their reward was rounded: ` + D.fixed.join(", "));
     if (parts.length) setMsg(parts.join("\n"), "ok");

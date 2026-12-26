@@ -34,6 +34,38 @@ stats from the game's own quests.
   Hunting Style, No armor/talismans, On-site items only, No Prowlers, a player limit and more.
 - Online: only the host needs the mod (Always Enraged excepted, see below).
 
+## New in 1.6
+
+### New monsters
+
+Each needs its own monster mod, and those mods may not be fully compatible with each other. They all get along for me locally because I edited the mods to be compatible. I can't upload the compatibility fixes, but you can do it locally with Claude too.
+
+- Estrellian, Doom Estrellian and Arbiter Estrellian: https://gamebanana.com/mods/759266
+- Elzelion: https://github.com/Ghostyy115/Elzelion-MHGU
+- Howling Zinogre, Supremacy Doragyurosu, Voljang and Varusaburosu: https://github.com/super-wzk/mhgu-mods
+- Dreadfire Rathalos, Fiercewater Nargacuga, Blastpeak Duramboros, Landconquest Lagiacrus, Immortal Zinogre, Iceblast Brachydios and Morudomunto
+- Lightenna and Scarlet Lightenna: https://gamebanana.com/mods/762786
+
+### Rules for those monsters
+
+- None can be Hyper or Always Enraged.
+- The 3 Estrellians, Elzelion, the four Frontier monsters and the 2 Lightennas leave their bodies behind, so they can't be in a Hunt-A-Thon. In Hunt All, they have limits on their position.
+- Elzelion, Howling Zinogre, Doragyurosu and Voljang must be there from the start, so a Hunt All with one has two monsters.
+- Any Estrellian has to come last and its butterflies take a large monster slot. You can only have one Estrellian per quest.
+
+### Other additions
+
+- **Subquests**: wound or sever a part, mount and topple, or hunt a monster (Hunt All only), with editable rewards.
+- **Supply box**: you can edit items and amounts, limited to what a hunter can carry, across 40 slots.
+- **Deliveries**: later in the quest or after the subquest.
+- **Arena**: you can choose one SP art per loadout.
+- **Monster HP**: the stats now show it, and it follows the HP row.
+
+### Fixes
+
+- A quest with a missing file no longer causes endless loading. The maker restores the file, and the plugin skips the quest until then.
+- EX and Musou quests that had an empty supply box now get a G Rank one.
+
 ## Requirements
 
 - Monster Hunter Generations Ultimate 1.4.0 on MHGURecomp with Forge (tested on MHGURecomp 0.23.5 and Forge 2.0.0).
@@ -43,10 +75,10 @@ stats from the game's own quests.
 
 ## Install
 
-1. Download `Custom_Quest_1.5.zip` from the [releases](../../releases/latest).
+1. Download `Custom_Quest_1.6.zip` from the [releases](../../releases/latest).
 2. Put its `Custom Quest` folder in `MHGURecomp\mods\`.
 
-Updating from 1.4: copy the new folder over the old one. Your quests stay: the 1.5 zip holds no quests. The 18 EX
+Updating: copy the new folder over the old one. Your quests stay: the 1.6 zip holds no quests. The 18 EX
 Deviant hunts that came with 1.4 stay as they are; to get them on a new install, take them from
 [1.4's zip](../../releases/tag/v1.4).
 
@@ -67,6 +99,7 @@ in the release has more notes.
 - Only the host needs this mod: friends without it can join and play the quest, Arena and Surprise quests included.
 - Always Enraged: all players need the mod to ensure it works properly. The quest can still be played online, but
   the monster may not stay enraged for everyone.
+- For a quest with a mod monster, expect every player to need that monster mod (not tested online without it).
 - A quest with a DE monster needs MHGU Definitive Edition for the host and for every friend who joins, all on the
   same DE release.
 - MHGURecomp's multiplayer HP setting is the hub host's.

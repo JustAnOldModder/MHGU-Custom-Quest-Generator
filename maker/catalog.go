@@ -18,7 +18,12 @@ type MonInfo struct {
 	Icon    int    `json:"icon"`
 	HyperOK bool   `json:"hyperOK"` // the game has it Hyper
 	Deviant bool   `json:"deviant"`
+	BaseHP  int    `json:"baseHP,omitempty"`    // hpbase.go
 	Fixed   int    `json:"fixed,omitempty"`     // the only map it works on (fixedStage)
+	Mod     string `json:"mod,omitempty"`       // another mod's monster: that mod's folder (mods.go)
+	Extra   int    `json:"extra,omitempty"`     // places its second body takes
+	AtStart bool   `json:"atStart,omitempty"`   // must be there from the start
+	Stays   bool   `json:"stays,omitempty"`     // its body never disappears
 	NoCap   bool   `json:"noCapture,omitempty"` // the game never captures it (only Slay quests)
 }
 
@@ -48,6 +53,7 @@ type rewardSrc struct {
 }
 
 type Catalog struct {
+	mods     map[int]*modInfo
 	ix       *Index
 	names    *Names
 	Monsters map[int]*MonInfo
@@ -124,6 +130,9 @@ func shownStar(q *QD) int {
 // maximum, at or above its gold crown: 125 % for most, 110 % for Deviants), a DE monster's from the monster it
 // stands in for (else 125 %); 100 for a monster that has no crowns (Akantor, Ukanlos, Alatreon, Amatsu...)
 func (c *Catalog) goldSize(em int) int {
+	if c.mods[em] != nil {
+		return 100 // (no crowns known)
+	}
 	idx, ok := emRegistry[em]
 	if !ok {
 		if s, ok2 := c.standin[em]; ok2 {
@@ -422,6 +431,7 @@ func buildCatalog(ix *Index, names *Names) *Catalog {
 		m.Icon = c.icon(em, 0)
 		c.Monsters[em] = m
 	}
+	c.addMods(stageCount)
 	for st, n := range stageCount {
 		name := names.stage(st, "eng")
 		if name == "" {
@@ -448,6 +458,9 @@ func stageOrder(st int) int {
 
 // a monster's quest icon: the one its single-monster quests show (by aura: 1 = Hyper), else the game's table
 func (c *Catalog) icon(em, aura int) int {
+	if c.mods[em] != nil {
+		return modIcon
+	}
 	best, n := 0, 0
 	for ic, k := range c.icons[[2]int{em, aura}] {
 		if k > n || k == n && ic < best {
@@ -568,7 +581,7 @@ func (c *Catalog) autoBoss(em, star, multi int) (Boss, string) {
 	} else {
 		b = Boss{Restore: 1, HP: 20, Atk: 20, Oth: 15, Diff: 2, Size: 100, SizeTbl: 2, Stam: 1}
 	}
-	if em>>8 == 4 && len(c.perMon[[2]int{em, star}]) == 0 { // a Deviant: its AI tier as in the Special Permits
+	if em>>8 == 4 && c.mods[em] == nil && len(c.perMon[[2]int{em, star}]) == 0 { // a Deviant: its AI tier as in the Special Permits
 		switch {
 		case star == exStar:
 			b.Sub = 2
@@ -577,6 +590,22 @@ func (c *Catalog) autoBoss(em, star, multi int) (Boss, string) {
 		default:
 			b.Sub = 0
 		}
+	}
+	if mi := c.mods[em]; mi != nil { // a mod monster: its own size and size table, no subtype
+		if recs := c.perMon[[2]int{em, star}]; len(recs) > 0 { // two quests at a star (the Arbiter's and its "[EX]"): the easier
+			b = recs[0]
+			for _, r := range recs[1:] {
+				if r.HP < b.HP {
+					b = r
+				}
+			}
+			b.Restore = 1
+		} else {
+			r := mi.nearest(star).main
+			b.Size, b.SizeTbl, b.Stam, b.Diff = r.Size, r.SizeTbl, r.Stam, r.Diff
+			note = "typical for the star"
+		}
+		b.Sub, b.Aura, b.Hyper, b.Enraged = 0, 0, false, false
 	}
 	if multi > 1 {
 		b.HP = c.hpRow(c.hpMul(b.HP) * c.multiRatio(multi, 0))
