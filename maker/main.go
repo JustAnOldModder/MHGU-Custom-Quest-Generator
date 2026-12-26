@@ -42,12 +42,23 @@ func main() {
 		fatal("the monster and map names could not be read from " + in.residentLang["eng"])
 	}
 	cat := buildCatalog(ix, names)
+	for em, hp := range loadBaseHP(in) {
+		if m := cat.Monsters[em]; m != nil {
+			m.BaseHP = hp
+		}
+	}
+	// what was found in the other mods, for the user to read or send
+	os.WriteFile(filepath.Join(in.ModDir, "mod_monsters.txt"), []byte(cat.modReport(names)), 0o644)
 	mk := &Maker{in: in, ix: ix, names: names, cat: cat}
 	if mk.arenaTpl = arenaTemplates(ix); len(mk.arenaTpl) == 0 {
 		mk.arenaErr = errNoArena
 	}
 	mk.gear, mk.gearErr = loadGear(in)
+	back, rerr := mk.restoreLoose()
 	moved, merr := mk.migrate()
+	if merr == nil {
+		merr = rerr
+	}
 	fixed, ferr := mk.fixRewards()
 	if merr == nil {
 		merr = ferr
@@ -65,6 +76,9 @@ func main() {
 		if err != nil {
 			fatal(err.Error())
 		}
+		for _, r := range back {
+			fmt.Println("files restored:", r)
+		}
 		for _, mv := range moved {
 			fmt.Println("moved:", mv)
 		}
@@ -77,7 +91,7 @@ func main() {
 		}
 		return
 	}
-	app := &App{in: in, ix: ix, names: names, cat: cat, mk: mk, token: newToken(), moved: moved, fixed: fixed}
+	app := &App{in: in, ix: ix, names: names, cat: cat, mk: mk, token: newToken(), moved: moved, fixed: fixed, restored: back}
 	if merr != nil {
 		app.moveErr = merr.Error()
 	}

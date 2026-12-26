@@ -6,7 +6,7 @@ Custom Quest Maker, a desktop program that makes the quests for that tab.
 
 These files say how the mod works, which problems came up while it was made, how each was fixed, and what the
 final files are. Every build was tested in game by the author, JustAnOldHunter, with a friend for the online tests.
-All work was done in December 2026: 1.4 on the 23rd, 1.5 on the 24th.
+All work was done in December 2026: 1.4 on the 23rd, 1.5 on the 24th, 1.6 on the 26th.
 
 ## The setup
 
@@ -20,7 +20,15 @@ All work was done in December 2026: 1.4 on the 23rd, 1.5 on the 24th.
 Addresses: "main `0x...`" is an offset from the start of the game's code (main sits at `0x00200000` in
 MHGURecomp's logs). The plugin's hooks are given as these offsets.
 
-## The final files: Custom Quest 1.5
+## The release files: Custom Quest 1.6
+
+| File | MD5 |
+|---|---|
+| `Custom_Quest_1.6.zip` | `c927821b6f7bb2c44984d1471675d65b` |
+| `Custom Quest/romfs/nativeNX/plugins/cq.nro` (plugin build 32) | `84446be17b9923ae371797d0e5b6be2f` |
+| `Custom Quest/Custom Quest Maker.exe` | `e0aaae13aaa146aa01753494c2473b1e` |
+
+## The files of Custom Quest 1.5
 
 | File | MD5 | What |
 |---|---|---|
@@ -110,7 +118,8 @@ The game, DE and the SDK use none of these quest IDs: the game's event quests ar
 ## Limits and things left open
 
 - At most 200 Low / High Rank quests, 500 G Rank quests and 100 Arena quests.
-- To be shared online a quest's packed archive must fit in 7160 bytes. Text is most of it; the maker warns.
+- To be shared online a quest's packed archive (and a Surprise quest's hidden copy) must fit in 7160 bytes. Text is
+  most of it; the maker warns.
 - Clears and NEW marks are kept per hunter name: two hunters with the same name share them. The file keeps 16
   hunters; a 17th replaces the first one in it.
 - The title, client and description you type go into all 7 languages as written. The objective, failure, monster
@@ -126,7 +135,7 @@ The game, DE and the SDK use none of these quest IDs: the game's event quests ar
   Only areas where the game's quests start some large monster are offered.
 - In a Hunt all quest, Ahtal-Ka and Ahtal-Neset come in last, together, and the quest ends when Ahtal-Ka falls.
 - The plugin knows the Arena results of its own quests only: no best times are kept for them.
-- The bundled EX hunts have no serial file (`Quest_Files.md` 7): their clears are kept since before serials.
+- The EX hunts of 1.4 have no serial file (`Quest_Files.md` 7): their clears are kept since before serials.
 - Snowbaron EX's text files count a trailing NUL in their internal name's length (18 for 17 characters). It came
   with the old pack and is harmless.
 
@@ -166,5 +175,9 @@ Definitive Edition's `tools/arcpack.py` and `tools/gulib` (its source repository
 - The maker, without the game: on Linux, against a copy of the game's and DE's quest files laid out as an
   MHGURecomp folder. Quests were made through `-build` and through the window's API, the window was driven with
   Playwright in Chrome, and `verify.py` checked every archive: entry order, resources named by the questLink, sizes,
-  texts, and the loose copies against the archive.
+  texts, and the loose copies against the archive. For 1.5, Go tests (not in the repository: they need the game's
+  files) built quests of every objective and option and read them back: Hunt-A-Thon tables and texts, capture
+  supplies, Musou rows and sizes, monster options in every combination, every start area of a map, Ahtal-Ka in
+  Hunt and in Hunt all with 2-4 monsters, and the talisman rules against the game's model for all 4.1 million
+  combinations; and a browser test for each window change.
 - In game: the author's tests, and the lines the plugin writes to MHGURecomp's `log.txt` (`Plugin.md` 10).

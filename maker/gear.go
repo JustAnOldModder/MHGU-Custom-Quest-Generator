@@ -89,7 +89,9 @@ type Gear struct {
 	armor     map[int]*GArmor
 	deco      map[int]*GDeco
 	item      map[int]*GItem
-	itemNames []string // every item's name, by ID (those no loadout carries too)
+	itemNames []string    // every item's name, by ID (those no loadout carries too)
+	itemMax   []int       // the most of each a hunter carries, by ID
+	SupplyMax map[int]int `json:"supplyMax"` // that for the supply items no pouch list has
 	art       map[int]*GArt
 	kinsect   map[int]*GKinsect
 }
@@ -324,9 +326,15 @@ func loadGear(in *Install) (*Gear, error) {
 	}
 	k := 0
 	g.itemNames = make([]string, len(it))
+	g.itemMax = make([]int, len(it))
+	g.SupplyMax = map[int]int{}
 	for i, r := range it {
 		name := at(in2, 2*i)
 		g.itemNames[i] = name
+		g.itemMax[i] = int(r[6])
+		if supplyOnly[i] {
+			g.SupplyMax[i] = max(int(r[6]), 1)
+		}
 		switch r[4] {
 		case 3:
 			if k < len(dd) && realName(name) {

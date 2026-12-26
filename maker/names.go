@@ -171,6 +171,9 @@ var variantTag = map[int]string{0x517: "Furious Rajang", 0x52b: "Savage Deviljho
 	0x20d: "White Fatalis", 0x53f: "Raging Brachydios", 0x547: "Chaotic Gore Magala"}
 
 func (n *Names) monster(em int, lang string) string {
+	if s := modName(em); s != "" {
+		return s
+	}
 	if m, ok := n.DE[em]; ok {
 		if s := m.Names[lang]; s != "" {
 			return s
@@ -217,7 +220,7 @@ func stageIndex(stage int) int {
 func (n *Names) stage(stage int, lang string) string {
 	i := stageIndex(stage)
 	if i < 0 || i >= len(stageMsg) || stageMsg[i] == 0 {
-		return ""
+		return modStageNames[stage]
 	}
 	return n.qmsg(stageMsg[i], lang)
 }

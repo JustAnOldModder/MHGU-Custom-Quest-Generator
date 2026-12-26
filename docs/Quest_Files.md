@@ -8,7 +8,7 @@ it. Paths are under the mod's `romfs/nativeNX`. `<ID>` is the 7-digit quest ID.
 | File | Read by | What |
 |---|---|---|
 | `loc/arc/quest/q<ID>.arc` | the plugin (its image, online and offline) | the whole quest: questData, questLink, texts and every resource it names |
-| `loc/arc/quest/q<ID>.cqid` | the plugin, at start | the quest's serial (section 7) |
+| `loc/arc/quest/q<ID>.cqid` | the plugin, at start | the quest's serial, and since 1.5 its tier (section 7) |
 | `loc/quest/questData/questData_<ID>.ext` | the game's quest list loader | a copy of the archive's questData: the boards and lists read it |
 | `loc/quest/questLink/questLink_<ID>.qdl` | | a copy of the archive's questLink, as DE writes it |
 | `<lang>/quest/questData/questData_<ID>_<lang>.gmd` (7) | | copies of the archive's texts (eng, fre, ger, ita, spa, chT, chS), as DE writes them |
@@ -41,7 +41,7 @@ ninth from the end):
 | `0x2553701d` | `quest\boss\setEmMain\<name>`: a boss spawn set (32 bytes, section 12) |
 | `0x32ca92f8` | `quest\zako\emSetList\<name>`: a small monster list |
 | `0x5b3c302d` | `quest\rem\<name>`: a reward table (184 bytes) |
-| `0x54539aee` | `quest\supp\<name>`: a supply box |
+| `0x54539aee` | `quest\supp\<name>`: a supply box (40 x {u16 item, u8 count, u8 delivery label}); a quest's own is `supp_<ID>` |
 | `0x26bec21c` | `quest\plus\questPlus_<number>`: extra quest settings (25 bytes) |
 
 ## 3. questData (369 bytes, little endian)
@@ -55,7 +55,7 @@ base quest's value (`Maker.md` 6).
 | `+0x0C` | u32 | quest ID | the ID |
 | `+0x10` | u8 | quest type: 0 hunt, 1 slay, 2 capture, 3 gather, 4 hunt-a-thon, 5 multi-monster | 0, 1, 2, 4 or 5 |
 | `+0x11` | u8 | board (10 = the Hub) | 10 |
-| `+0x12` | s8 | star: 1-7 Hub, 11-14 G1-G4, 101+ Special Permit levels (116 = EX) | the star |
+| `+0x12` | s8 | star: 1-7 Hub, 11-14 G1-G4, 101+ Special Permit levels (116 = EX) | the star (116 for Musou too) |
 | `+0x13` | u8 | rank tier: 1 Low, 3 High, 5 G (main `0x3a8d68`) | from the star |
 | `+0x14` | u8 | map | the map |
 | `+0x15` | u8 | start: 0 base camp, 1 random | |
@@ -128,10 +128,10 @@ Header `00 00 'K' 'C' 01 00 00 00`, then 15 slots of {u32 type, char[16] name}:
 
 | Slot | What | Empty |
 |---|---|---|
-| 0-4 | boss spawn sets, one per boss record | `b_m00em000_00` |
+| 0-4 | boss spawn sets, one per boss record (the game's names, or a quest's own `b_q<ID>_<k>`: section 12) | `b_m00em000_00` |
 | 5-7 | small monster lists | `z_m00d_000` |
 | 8-12 | rewards: main, second, two extra, subquest | `rem_000000` |
-| 13 | supply box | |
+| 13 | supply box (the game's, or a quest's own `supp_<ID>`) | |
 | 14 | questPlus number (4 digits) | `0000` |
 
 ## 6. Requirements
@@ -179,10 +179,12 @@ In the save folder (the game's savedata). Little endian:
 | serials | 700 x u32 | per slot, the serial of the quest its bits belong to |
 | Arena part (1.5) | | `CQX1`, then per record the bytes 88-99 of both bit maps (slots 700-799), then 100 serials. Build 20 reads the file up to here and drops this part when it writes |
 
-## 9. The bundled quests
+## 9. The EX hunts of 1.4
 
 18 EX hunts, one per Deviant, at the EX tier (star 116), 10 minutes, 3 faints, requirement HR 100 and up. They came
-from the author's earlier quest pack (`History.md` 2). Board 10, G Rank, no serial file.
+from the author's earlier quest pack (`History.md` 2) and with the 1.4 release; the 1.5 release holds no quests, so
+that copying it over 1.4 keeps them as they are (and any edits). They stay in the repository (`mod/romfs`). Board
+10, G Rank, no serial file.
 
 | ID | Title | Monster | Map | Reward | MD5 of the archive |
 |---|---|---|---|---|---|
@@ -218,7 +220,9 @@ What the plugin hands the game for one of our quests, and what the game sends to
 | packed archive | up to 0x1BF8 | the quest archive's header and table, then each entry's zlib stream right after the table, the table's offsets set to match |
 
 0x1C00 bytes in all (the game's buffer and network message). The plugin builds it from the quest's archive each
-time the quest is picked; the maker warns when a quest wouldn't fit.
+time the quest is picked; the maker warns when a quest wouldn't fit. A Surprise quest sends its hidden copy's image
+(section 13) and an Arena quest its loadout entry in the 0x800-byte buffer beside the image (section 11,
+`Plugin.md` 12).
 
 ## 11. Arena loadouts (`q<ID>.ace`, 1.5)
 

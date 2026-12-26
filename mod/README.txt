@@ -1,4 +1,4 @@
-Custom Quest 1.5
+Custom Quest 1.6
 ================
 
 Part of MHGU Custom Quest Generator, by JustAnOldHunter. Free to use,
@@ -14,6 +14,38 @@ Works with MHGU Definitive Edition and the SDK.
 Install: put the "Custom Quest" folder in MHGURecomp\mods\.
 Updating: copy this folder over the old one. Your quests stay: this zip
 holds no quests (the 18 EX Deviant hunts came with 1.4).
+
+New in 1.6
+----------
+New monsters
+
+Each needs its own monster mod, and those mods may not be fully compatible with each other. They all get along for me locally because I edited the mods to be compatible. I can't upload the compatibility fixes, but you can do it locally with Claude too.
+
+- Estrellian, Doom Estrellian and Arbiter Estrellian: https://gamebanana.com/mods/759266
+- Elzelion: https://github.com/Ghostyy115/Elzelion-MHGU
+- Howling Zinogre, Supremacy Doragyurosu, Voljang and Varusaburosu: https://github.com/super-wzk/mhgu-mods
+- Dreadfire Rathalos, Fiercewater Nargacuga, Blastpeak Duramboros, Landconquest Lagiacrus, Immortal Zinogre, Iceblast Brachydios and Morudomunto
+- Lightenna and Scarlet Lightenna: https://gamebanana.com/mods/762786
+
+Rules for those monsters
+
+- None can be Hyper or Always Enraged.
+- The 3 Estrellians, Elzelion, the four Frontier monsters and the 2 Lightennas leave their bodies behind, so they can't be in a Hunt-A-Thon. In Hunt All, they have limits on their position.
+- Elzelion, Howling Zinogre, Doragyurosu and Voljang must be there from the start, so a Hunt All with one has two monsters.
+- Any Estrellian has to come last and its butterflies take a large monster slot. You can only have one Estrellian per quest.
+
+Other additions
+
+- Subquests: wound or sever a part, mount and topple, or hunt a monster (Hunt All only), with editable rewards.
+- Supply box: you can edit items and amounts, limited to what a hunter can carry, across 40 slots.
+- Deliveries: later in the quest or after the subquest.
+- Arena: you can choose one SP art per loadout.
+- Monster HP: the stats now show it, and it follows the HP row.
+
+Fixes
+
+- A quest with a missing file no longer causes endless loading. The maker restores the file, and the plugin skips the quest until then.
+- EX and Musou quests that had an empty supply box now get a G Rank one.
 
 Making quests
 -------------
@@ -50,6 +82,8 @@ the whole folder.
 Online
 ------
 - Only the host needs this mod.
+- For a quest with a mod monster, expect every player to need that monster
+  mod (not tested online without it).
 - Always Enraged: all players need the mod to ensure it works properly. It
   can still be used online, but the enraged state may not be consistent.
 - A quest with a DE monster needs MHGU Definitive Edition, for the host and

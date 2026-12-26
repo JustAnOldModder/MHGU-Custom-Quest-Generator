@@ -3,14 +3,14 @@
 A Forge plugin (Rust, `no_std`, 32-bit ARM). It has 27 hooks on the game's code and keeps no state in the save
 except its own file. Source: `plugin/src/lib.rs`. Its log name is "Custom Quests"; it writes
 "Custom Quest 1.5 (build 31): Custom Quest tabs in the Hub, Arena quests, Surprise quests, Always Enraged" when it
-loads. Sections 1-11 were written for 1.4 (build 20) and still hold; 12-14 are what 1.5 added.
+loads. Sections 12-14 tell what 1.5 added: Arena quests, Surprise quests and Always Enraged.
 
 ## 1. What it does
 
 - Adds a "Custom Quest" tab after Event in the Hub's Low Rank, High Rank and G Rank tab rows, in the starter Hub and
   in the Hunters' Pub, when that rank has at least one custom quest.
 - Puts every installed quest of ours on it, by the star in its questData: 1-3 Low Rank, 4-10 High Rank, 11 and up G
-  Rank (G1-G4 are 11-14, the EX tier is 116).
+  Rank (G1-G4 are 11-14, the EX tier and the maker's Musou tier are 116). An Arena quest goes on its star's tab too.
 - Lets those quests open, post and play as the game's own quests do.
 - Keeps their clear check marks and NEW marks per hunter, in a file of its own.
 - Hands their data to the game as event quests, so the game sends them to the other players online: only the host
@@ -51,9 +51,10 @@ The game knows a quest only if it is in its quest list (`quest_group`, parsed by
 bytes {vtable, u32 ID, u8 group, u8, u8 name colour row}. A quest's place in that list is the index of its bits in
 the save's cleared and failed maps.
 
-`qg_parse` lets the parser run (DE appends its own block inside it), then rebuilds the list with 700 more entries
-at 2048 + slot, made the parser's way (main `0x37a5ec` new[], `0x37a654` entry constructor, `0x37a684` destructor,
-`0x37a628` delete[]). An installed quest gets its ID there, group 0, colour row 0 (Low / High Rank) or 1 (G Rank).
+`qg_parse` lets the parser run (DE appends its own block inside it), then rebuilds the list with 800 more entries
+(700 until 1.4) at 2048 + slot, made the parser's way (main `0x37a5ec` new[], `0x37a654` entry constructor,
+`0x37a684` destructor, `0x37a628` delete[]). An installed quest gets its ID there, group 0, colour row 0 (Low / High
+Rank) or 1 (G Rank; an Arena quest by the rank tier in its loose questData).
 A slot with no quest gets a placeholder: ID 1111010, group 127. Fixed places mean a quest's place never moves
 when other quests are added or removed. If the game's list already holds more than 2048 entries, nothing is added.
 
@@ -130,7 +131,8 @@ logs a joining friend sent the image back once.
 
 `event_image` (`0x3aae8`) answers for our installed quests: it reads the quest's archive from the romfs, packs it
 (the archive's table, then each compressed entry right after it, offsets fixed: an archive on disk starts its data at
-0x8000), and writes {u32 ID, u32 size, the packed archive} into the buffer, zeroing the picture buffer. When the
+0x8000), and writes {u32 ID, u32 size, the packed archive} into the buffer, zeroing the picture buffer (an Arena
+quest's loadouts go there: section 12). When the
 image would pass 0x1C00 bytes it logs a warning and lets the game's own function answer, which has nothing for our
 IDs (the maker warns about this when saving, `Maker.md` 6). A packed quest is usually 3-5 KB.
 
@@ -144,7 +146,7 @@ In 1.4 `image_send` (`0x21fa6c`), `image_received` (`0x3ca94`) and `online_quest
 
 | Main | Game function | Hook | For our quests |
 |---|---|---|---|
-| `0x39bb30` | quest list parser | `qg_parse` | 700 entries at 2048 + slot (section 4) |
+| `0x39bb30` | quest list parser | `qg_parse` | 800 entries at 2048 + slot (section 4) |
 | `0x3b8090` | quest loader filter (?, id, mode) | `load_filter` | always load |
 | `0x3ba8fc` | board builder pass (boards) | `board_build` | our boards start empty |
 | `0x3bb318` | put a quest on its board (boards, id, star, record) | `board_put` | on our board for its star |
@@ -174,7 +176,9 @@ In 1.4 `image_send` (`0x21fa6c`), `image_received` (`0x3ca94`) and `online_quest
 
 Main functions the plugin calls: `0x54edec` (tab cursor init), `0x56e528` / `0x56e530` / `0x56e538` / `0x56ea08`
 (GUI: visible, property, animation, text), `0x523da4` (cleared, for the badge), the four quest list functions above,
-and the game's nn::fs through its GOT.
+`0x8385e8` / `0x8260d4` / `0x346544` / `0x826130` / `0x838634` (a memory stream and the game's reader of an Arena
+loadout entry), the resource manager's load (`[main+0x2126a64]`, vtable `+0x30`: the hidden texts), `0xbce6c` (a
+monster's rage state), and the game's nn::fs through its GOT.
 
 ## 10. Log lines
 
@@ -184,7 +188,7 @@ budget of 200 lines per session; the others are written every time:
 | Line | Meaning |
 |---|---|
 | `custom quests installed: N: ...` | the quests found at start |
-| `quest list: N entries, ours at 2048..2747` | the list was extended |
+| `quest list: N entries, ours at 2048..2847` | the list was extended |
 | `loader: quest NNNNNNN loaded (mode M)` | the loader filter let one of ours through |
 | `quest NNNNNNN (star S) on the custom board B` | a quest put on board 0 (Low), 1 (High) or 2 (G) |
 | `board pass: ours low L high H G G` | counts after a board pass |
@@ -202,6 +206,7 @@ budget of 200 lines per session; the others are written every time:
 | `online: surprise quest NNNNNNN came back hidden from player P: the real one kept` | section 13 |
 | `online: the image of player P (quest NNNNNNN) matches the quest's data` | a member's quest was built and checked |
 | `Arena quest NNNNNNN: loadouts read (N bytes, from quest S)` / `loadouts given to the game` | section 12 |
+| `Arena quest NNNNNNN: loadouts ready to share (N bytes)` | its loadouts went beside its image |
 | `Arena quest NNNNNNN: cleared in F frames (R a second), grade G of 0..2 (times ...), P points` | the grade |
 | `quest NNNNNNN: monster K (0x...) has Always Enraged (option field ..., byte 3 ...)` | once per quest |
 | `monster 0x... (em 0x...) Always Enraged: its record's byte 3 ..., stage S, rage R, this game runs it: true` | once per monster |

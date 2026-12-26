@@ -1,4 +1,4 @@
-//! Custom Quest 1.5 (plugin build 31): a "Custom Quest" tab after Event in each Hub rank (Low, High, G).
+//! Custom Quest 1.6 (plugin build 32): a "Custom Quest" tab after Event in each Hub rank (Low, High, G).
 //! Tabs: the Hub's unused star codes 7 / 8 / 9 (tab IDs 8 / 9 / 10, no board in the Hub's row) get boards of our own.
 //! Quests: event IDs 1090000..1090199 (Low / High), 1080000..1080199, 1070000..1070199, 1060000..1060099 (G),
 //! 1020100..1020199 (Arena quests, any rank), appended to the game's quest list at fixed indexes (2048 + slot) so
@@ -79,6 +79,11 @@ fn find_installed() {
     for s in 0..QG_SLOTS {
         let id = ev_id(s);
         if forge::fs::file_exists(&alloc::format!("{}:/nativeNX/loc/arc/quest/q{:07}.arc", root, id)) {
+            // the preload asks for each installed quest's loose questData and never finishes on a missing one
+            if !forge::fs::file_exists(&alloc::format!("{}:/nativeNX/loc/quest/questData/questData_{:07}.ext", root, id)) {
+                error!("quest {} skipped: its loose questData file is missing (open Custom Quest Maker to restore it)", id);
+                continue;
+            }
             unsafe { INSTALLED[(s >> 3) as usize] |= 1 << (s & 7); SLOT_ID[s as usize] = id; }
             n += 1;
             if n <= 60 { list.push_str(&alloc::format!(" {}", id)); }
@@ -1028,7 +1033,7 @@ impl forge::Plugin for CustomQuests {
         forge::install_hook!(m, spawn_copy);
         forge::install_hook!(m, rage_tick);
         forge::install_hook!(m, tired_gain);
-        info!("Custom Quest 1.5 (build 31): Custom Quest tabs in the Hub, Arena quests, Surprise quests, Always Enraged");
+        info!("Custom Quest 1.6 (build 32): Custom Quest tabs in the Hub, Arena quests, Surprise quests, Always Enraged");
         find_installed();
         Self
     }

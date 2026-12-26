@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,23 +22,24 @@ import (
 //go:embed ui.html
 var uiHTML string
 
-const version = "1.5"
+const version = "1.6"
 
 type App struct {
-	in      *Install
-	ix      *Index
-	names   *Names
-	cat     *Catalog
-	mk      *Maker
-	token   string
-	mu      sync.Mutex // one change at a time
-	moved   []string   // quests moved to their event IDs at start
-	moveErr string
-	fixed   []string  // quests whose reward was rounded at start (one faint too many otherwise)
-	conns   int       // open event streams (the page holds one while it is open)
-	ever    bool      // a page has connected
-	zero    time.Time // when the last stream closed
-	smu     sync.Mutex
+	in       *Install
+	ix       *Index
+	names    *Names
+	cat      *Catalog
+	mk       *Maker
+	token    string
+	mu       sync.Mutex // one change at a time
+	moved    []string   // quests moved to their event IDs at start
+	restored []string   // quests whose missing loose files were written back at start
+	moveErr  string
+	fixed    []string  // quests whose reward was rounded at start (one faint too many otherwise)
+	conns    int       // open event streams (the page holds one while it is open)
+	ever     bool      // a page has connected
+	zero     time.Time // when the last stream closed
+	smu      sync.Mutex
 }
 
 type QuestItem struct {
@@ -109,7 +111,7 @@ func (a *App) init() map[string]any {
 	}
 	return map[string]any{"monsters": mons, "stages": a.cat.Stages, "requirements": req, "quests": a.mine(),
 		"spawn": spawnSplits(), "nando": nando, "game": a.in.GameDir, "de": de, "out": a.in.OutDir,
-		"gameQuests": len(a.ix.Quests), "version": version, "moved": a.moved, "moveError": a.moveErr,
+		"gameQuests": len(a.ix.Quests), "version": version, "moved": a.moved, "restored": a.restored, "moveError": a.moveErr,
 		"fixed": a.fixed, "arenaStages": a.mk.arenaStages(), "arenaError": arenaErr, "gearError": gearErr}
 }
 
@@ -200,6 +202,43 @@ func (a *App) handler() http.Handler {
 			return
 		}
 		a.writeJSON(w, a.cat.auto(req.Star, req.Objective, req.Monsters, req.Carts))
+	})
+	api("/api/supply", func(w http.ResponseWriter, r *http.Request) { // the usual supply box of the quest as set
+		var s Spec
+		if err := json.NewDecoder(r.Body).Decode(&s); err != nil {
+			a.fail(w, err)
+			return
+		}
+		s.Supply = nil
+		if s.Title == "" {
+			s.Title = "-"
+		}
+		a.mu.Lock()
+		b, err := a.mk.build(&s)
+		a.mu.Unlock()
+		if err != nil {
+			a.fail(w, err)
+			return
+		}
+		g := groupsOf(b.supp)
+		if s.Sub == nil || s.Objective == "huntathon" {
+			g = shownGroups(g)
+		}
+		if s.Objective != "huntathon" { // (delivery 2 is the Paw Pass Ticket's)
+			g = slices.DeleteFunc(g, func(x SupplyGroup) bool { return x.Label == 2 })
+		}
+		a.writeJSON(w, g)
+	})
+	api("/api/subquests", func(w http.ResponseWriter, r *http.Request) {
+		var s Spec
+		if err := json.NewDecoder(r.Body).Decode(&s); err != nil {
+			a.fail(w, err)
+			return
+		}
+		a.mu.Lock()
+		o := a.mk.subOptions(&s)
+		a.mu.Unlock()
+		a.writeJSON(w, o)
 	})
 	api("/api/quest", func(w http.ResponseWriter, r *http.Request) {
 		id, _ := strconv.Atoi(r.URL.Query().Get("id"))

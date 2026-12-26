@@ -2,7 +2,7 @@
 
 A Go program (`maker/`, about 5800 lines and a 1050-line page). It reads the game's and DE's quests, offers
 what they hold (monsters, maps, stats, rewards), and writes quests for the Custom Quest tab into its own mod folder.
-Sections 1-11 were written for 1.4 and still hold where section 12, what 1.5 added, doesn't say otherwise.
+Section 12 tells each of 1.5's additions in full; the sections before it name them where they fit.
 
 ## 1. The program
 
@@ -36,7 +36,13 @@ Sections 1-11 were written for 1.4 and still hold where section 12, what 1.5 add
 - The quests of its own folder whose IDs are ours.
 - From `resident_<language>.arc`: `monsterName` and `questMessage` in each of the 7 languages (monster, map and
   requirement names). From DE: each monster's data file (`mhgu_de\<name>.bin`) for its ID and names.
-- From `resident.arc`: `em_nando_tbl`, the stat rows (8 floats each; the first is the HP multiplier).
+- From `resident.arc`: `em_nando_tbl`, the stat rows (8 floats each; the first is the HP multiplier), and
+  `em_size_scale_data`, each monster's crown sizes (Musou's gold crown size: section 12).
+- The spawn files the game's and DE's quests use (`quest\boss\setEmMain\...`, 547 with DE): each one's area,
+  start state and point, for the start areas (section 12).
+- For the Arena loadout editor: the game's Arena quests on the Hub (20001-20011, the templates of ours) and the
+  game's gear tables in `resident.arc` (`table\...`: weapons, armor, decorations, talisman tables, kinsects, Hunter
+  Arts, items) with their English names. Without them the maker still works, without Arena quests.
 
 Tables taken from the game's code (`tables.go`): monster ID -> registry index (main `0x1597ea4`), registry index ->
 icon (`0x162e7f8`), map -> name entry (`0x1634f74`). From DE's `allocations.toml` (`detables.go`): DE's quests that
@@ -51,10 +57,14 @@ run on a map other than their stage number says (its stage aliases), and the DE 
 - Maps: for each monster, the maps where the game's or DE's quests have it (DE's stage-alias quests don't count).
   "Show every map" lists all 31 maps, with a warning that the monster may not work on a map it never appears on.
   Oroshi Kirin and White Monoblos have no map of their own outside DE's Everwood, so they always get the warning.
-- Ranks: Low Rank 1-3 stars, High Rank 4-7, G Rank G1-G4 (stars 11-14) and EX (star 116, the Special Permits' EX
-  level). Edited quests keep another Special Permit level they already have (the old Deviant quests).
-- Objectives: Hunt (one target, up to 4 other monsters) and Hunt all large monsters (2-5 monsters); since 1.5 also
-  Capture, Hunt-A-Thon and Arena (section 12). Ranks: since 1.5 also Musou.
+- Ranks: Low Rank 1-3 stars, High Rank 4-7, G Rank G1-G4 (stars 11-14), EX (star 116, the Special Permits' EX
+  level) and Musou (saved as star 116 too: section 12). Edited quests keep another Special Permit level they
+  already have (the old Deviant quests).
+- Objectives: Hunt (one target, up to 4 other monsters), Capture, Hunt all large monsters (2-5 monsters),
+  Hunt-A-Thon (one monster, 1-99 times) and Arena (a Hunt with 5 fixed loadouts, any rank). Capture, Hunt-A-Thon and
+  Arena came in 1.5 (section 12).
+- Per monster: Hyper where the game has the monster Hyper, Always Enraged, the start area, the size, and for a
+  Deviant its AI tier (section 12).
 
 ## 5. Balance
 
@@ -77,27 +87,37 @@ With "Balance from the game's own quests" on, the maker fills stats, zenny and p
   (section 6), HR points to 10.
 - Requirement and start: the most common of the star. Small monsters' rows: the most common of the star.
 - Wycademy points: the reward x the median ratio of the star's quests, rounded down to 10.
+- Musou: EX's balance with every monster's HP and attack rows at 140 and a gold crown size. Arena quests are
+  balanced as any quest of their star (the game's own Arena quests give their monsters far lower rows). With the
+  balance off, the HP and attack rows, size, restore and AI tier are typed; the other rows, difficulty, size table
+  and stamina always follow the balance.
 
 ## 6. Building a quest
 
-**ID.** A new quest takes the first free slot of its rank range: Low / High Rank slots 0-199, G Rank 200-699. Its ID
-is the slot's event ID (`Plugin.md` 7). An edited quest keeps its ID unless it moves between Low / High and G Rank.
-A slot counts as taken when one of our quests uses it or its archive exists.
+**ID.** A new quest takes the first free slot of its range: Low / High Rank slots 0-199, G Rank 200-699, Arena
+quests 700-799 (any rank). Its ID is the slot's event ID (`Plugin.md` 7, 12). An edited quest keeps its ID unless it
+moves to another range (Low / High, G, Arena). A slot counts as taken when one of our quests uses it or its archive
+exists.
 
 **The base.** An edited quest starts from its own questData, so everything the maker doesn't manage stays. A new
 quest starts from a game quest of the same kind: a Hub quest (board 10) with flags 0x300 or 0x308 and no arena gear,
-of the same target, rank and nearest star first. Its small-monster conditions, appear conditions, intruders and
-extra reward settings are cleared, its flags set to 0x300 (not urgent, not a key quest), and the usual supply
-deliveries set.
+of the same target, rank and nearest star first (a Capture quest: one of the game's capture quests; a Hunt-A-Thon:
+a Hunt quest of the star; an Arena quest: the game's Arena quest nearest in rank). Its small-monster conditions,
+appear conditions, intruders and extra reward settings are cleared, its flags set to 0x300 (not urgent, not a key
+quest), and the usual supply deliveries set.
 
 **Fields written** (`Quest_Files.md` 3 has the full layout): ID, quest type, board 10, star, rank tier, map, start
-(camp or random), time, faints, no arena gear, requirements, objective, fee, reward, Wycademy points, HR points,
-the 5 boss records, small monsters' rows, spawn order, icons, the 7 text references.
+(camp or random), time, faints, no arena gear, requirements, clear rule, objectives 1 and 2, fee, reward, Wycademy
+points, the monster options field, HR points, supply deliveries (a Hunt-A-Thon's ticket), the 5 boss records, small
+monsters' rows, spawn order, icons, the 7 text references.
 
 **Objective and quest type.** Hunt writes objective 1 (hunt 1 of the target). The quest type, which the game shows
 on the board, is Slay (1) when the game's own quests only ever slay that monster (it can't be captured: Kirin,
 Kushala Daora, Teostra, Chameleos, the Fatalis family, Lao-Shan Lung, Ahtal-Ka, Nakarkos and others), else Hunt (0).
-Hunt all large monsters writes type 5, objective 3. The game plays Hunt and Slay the same way (`History.md` 9).
+Capture writes type 2, objective 2. Hunt all large monsters writes type 5, objective 3, and with Ahtal-Ka a second
+objective, hunt Ahtal-Ka, with clear rule 2 (either). Hunt-A-Thon writes type 4, clear rule 2, objective 1 deliver a
+Paw Pass Ticket and objective 2 hunt the monster as many times as it appears. An Arena quest is a Hunt or Slay
+quest; its loadouts make it an Arena quest (section 12). The game plays Hunt and Slay the same way (`History.md` 9).
 
 **Requirements.** Two, from the game's own table (`Quest_Files.md` 6): every player's game checks both when taking
 or joining the quest, with or without the mod. "Prowlers only" isn't offered (custom quests are hunter quests). The
@@ -111,40 +131,46 @@ rounds. All 1537 game quests with a reward are such multiples.
 
 **Icons.** The board icons are those the game's single-monster quests of that monster show (by Hyper or not), else
 the game's icon table + 1; DE monsters use DE's icon numbers (200 and up). Up to 5, one per different monster in a
-Hunt all quest, the target alone otherwise.
+Hunt all quest, the target alone otherwise. The monster the maker adds (Ahtal-Neset) gets none; Ahtal-Ka's is the
+game's ? (42), as the game's Ahtal-Ka quests have it. A Surprise quest's hidden copy has 42 for every icon.
 
 **Spawn order** (Hunt all, questData `+0xb2`). The game's table at main `0x162a680` gives group sizes per type:
 0 = 1,1,1,1,1; 1 = 1,1,1,2; 2 = 1,1,2,1; 3 = 1,2,1,1; 4 = 1,2,2; 5 = 2,1,1,1; 6 = 2,1,2; 7 = 2,2,1. A group comes in
 when no monster of the last one is left (main `0x3a08e8`). Type 8 keeps two on the map: the next comes in when one
 falls. The window offers the orders that fit the number of monsters, in words ("One at a time", "Two at a time",
-"In groups of 2, then 1").
+"In groups of 2, then 1"). With Ahtal-Ka, only the orders whose last group is two: it and Ahtal-Neset (section 12).
 
 **Resources** (named by the questLink, copied into the archive):
 
 | Slot | What the maker picks |
 |---|---|
-| Boss spawn sets (5) | the edited quest's own when the map and monster are the same, else the set the game's quests (DE's, for a DE monster) use most for that monster on that map, else for the GU monster a DE monster stands in for, else any of the map's (noted). A set isn't used twice in one quest when another exists |
+| Boss spawn sets (5) | the edited quest's own when the map, monster and start area are the same, else the set the game's quests (DE's, for a DE monster) use most for that monster on that map, else for the GU monster a DE monster stands in for, else any of the map's (noted). A set isn't used twice in one quest when another exists. A chosen start area: the monster's own set there, else another monster's point there (noted), as the quest's own file when its start state isn't 0 (section 12) |
 | Small monsters (3) | the list the game's quests use most on that map at that rank (any rank if none); or none |
 | Rewards (5) | those of a quest with the same target at the rank: the Hub's and the nearest star first, then Special Permits, villages and DE. You can name the quest. The second slot takes the second monster's in a Hunt all quest |
-| Supplies | that quest's, unless it is of another rank: then the base quest's |
+| Supplies | that quest's, unless it is of another rank: then the base quest's. Capture quests and Hunt-A-Thons get a table of their own, `supp_<ID>`, with the capture items or the Paw Pass Ticket added (section 12) |
 | questPlus | the map's most common |
 
 **Text.** Seven GMD files, one per language: title, client and description as typed (in every language; unchanged
 text of an edited quest keeps its translations), and the game's own lines for the other monsters, objective,
 failure and subquest. The objective line comes from a game quest with the same objective and target ("Slay a
 Kushala Daora"), else another monster's with the name changed, never from a quest that also clears on a repel
-("...or repel it"). A description line over 40 characters is broken at spaces into lines of 36 at most; the window
+("...or repel it"). A Hunt-A-Thon's objective and failure lines are the game's own Hunt-a-thon's, with the monster
+and count changed. A description line over 40 characters is broken at spaces into lines of 36 at most; the window
 counts lines (the game shows 7) and warns about titles over 30 characters and clients over 26.
 
 **Files.** The archive `loc\arc\quest\q<ID>.arc`, the loose copies DE also writes (`loc\quest\questData`,
 `loc\quest\questLink`, 7 GMDs), and the serial file `q<ID>.cqid` with a new random serial on every save
-(`Plugin.md` 6). When the packed archive is too big to share online the maker says how many bytes over it is.
+(`Plugin.md` 6) and the Musou tier. An Arena quest adds `q<ID>.ace`, a Surprise quest `q<ID>.sur` and 7
+`..._hidden.gmd` texts (`Quest_Files.md` 1). When the packed archive (or its hidden copy) is too big to share online
+the maker says how many bytes over it is.
 
 ## 7. Editing and deleting
 
-Opening a quest fills the window from its files; "Balance" is off for it. Saving rewrites all its files with a new
-serial, so it shows uncleared and NEW in game. Spawn sets, small monsters and rewards stay when map and monsters do.
-Deleting removes all its files. Changes show in game after a restart.
+Opening a quest fills the window from its files; "Balance" is off for it. The monster options, start areas, Arena
+loadouts, Surprise and the Musou tier are read back too; the monster the maker added (Ahtal-Neset) is left out of the
+list. Saving rewrites all its files with a new serial, so it shows uncleared and NEW in game. Spawn sets, small
+monsters and rewards stay when map and monsters do. Deleting removes all its files. Changes show in game after a
+restart.
 
 ## 8. At start: fixes to quests of earlier versions
 
@@ -168,15 +194,19 @@ same DE release (`History.md` 8).
 
 ## 10. The window
 
-Fields: title, client, description; rank and star; objective; monsters with their stats (HP, attack and other rows
-with the multipliers they mean, size and size table, stamina table, difficulty, restore, Hyper where the game has the
-monster Hyper); map and start; small monsters on or off; time, faints, two requirements; fee, reward, HR points
-(with the faint rounding shown); the quest whose reward items to give; small monsters' rows. The list on the left
-holds the quests of the folder by rank.
+Fields: the Balance switch; title, client, description; rank (1-7 stars, G1-G4, EX, Musou); objective (Hunt,
+Capture, Hunt-A-Thon, Hunt all large monsters, Arena) and Surprise; the monsters, each with Hyper (where the game has
+the monster Hyper), Always Enraged, its start area (on maps with more than one), and its stats (HP and attack rows
+with the multipliers they mean, size, a Deviant's AI tier; a Hunt-A-Thon's restore and kills); in Hunt all, more
+monsters and the spawn order; for an Arena quest, the five loadouts and the grades; map and start; small monsters on
+or off; time, faints, two requirements; fee, reward, HR points (with the faint rounding shown); the quest whose
+reward items to give. The notes under a monster say what an option means for it (Always Enraged online, Ahtal-Ka,
+a DE monster, a size outside 50-200 %). The list on the left holds the quests of the folder by rank, Arena and
+Hunt-A-Thon quests marked.
 
 API (all under `/api/`, the token in the `X-Token` header or the `t` parameter): `init` (everything the page
 needs), `events` (the stream that keeps the program alive), `auto` (balance for star, objective, monsters, faints),
-`quest?id=` (open), `rewards?em=` (reward quest choices), `save`, `delete`.
+`gear` (the loadout editor's tables), `quest?id=` (open), `rewards?em=` (reward quest choices), `save`, `delete`.
 
 ## 11. Building
 
@@ -244,6 +274,12 @@ the game's Ahtal-Ka quests have it.
 **DE monsters.** Gogmazios is offered (no map of its own: any map, with the warning). Dalamadur, Shah Dalamadur and
 Dah'ren Mohran were tried in test 5 and taken out again in test 8. GU's Lao-Shan Lung stays on the Fortress only.
 
-**The window.** The Balance switch sits at the top of the quest card; HP and attack rows, size, restore and the AI
-tier are shown, the other rows always follow the balance. The quest list marks Arena and Hunt-A-Thon quests.
-API additions: `gear` (the loadout editor's tables).
+## 13. What 1.6 added
+
+- **Mod monsters** (`mods.go`): read from the other switched-on mods' quests; their rules are in `checkMod`.
+- **Restore** (`restore.go`): writes back a quest's missing loose files from its archive.
+- **HP** (`hpbase.go`): each monster's base HP from its `em<nnn>_<vv>.arc`, shown with the HP row's multiplier.
+- **SP art** (`loadout.go`): the last 3 bytes of a `.ace` entry, one bit per loadout for each art place.
+- **Supply box** (`supply.go`): an edited box goes into the quest's own `supp_<ID>` table; `q<ID>.supply` keeps your
+  list and the table it was made from.
+- **Subquests and deliveries** (`sub.go`): the choices, wording and reward tables are those of the game's quests.

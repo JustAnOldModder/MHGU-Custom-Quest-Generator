@@ -14,7 +14,8 @@ import (
 )
 
 type QuestRec struct {
-	Src   string // "game", "de", "mine"
+	Src   string // "game", "de", "mine", "mod"
+	Mod   string // the mod's folder (Src "mod")
 	File  string
 	QD    *QD
 	Link  Link
@@ -39,6 +40,8 @@ type Index struct {
 	Res    map[string]string // resource arc path -> an archive that holds it
 	Mine   map[int]*QuestRec // our own quests (the mod folder)
 	mu     sync.Mutex
+	Mod    []*QuestRec // the other mods' quests (mods.go)
+	ModBad []string    // ones that could not be read
 }
 
 var questFile = regexp.MustCompile(`^q(\d{7})\.arc$`)
@@ -144,6 +147,7 @@ func buildIndex(in *Install) *Index {
 		}
 		return a.QD.ID() < b.QD.ID()
 	})
+	scanModQuests(in, ix)
 	ix.rescanMine(in)
 	return ix
 }

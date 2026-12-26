@@ -74,7 +74,10 @@ func partnerOf(em int) (int, bool) {
 	if t, ok := deTail[em]; ok {
 		return t, true
 	}
-	t, ok := companion[em]
+	if t, ok := companion[em]; ok {
+		return t, true
+	}
+	t, ok := modPartner[em]
 	return t, ok
 }
 
