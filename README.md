@@ -151,8 +151,8 @@ The EX hunts that came with 1.4 are 1080000-1080017.
 
 `./package.sh` builds the plugin and the maker for every system and puts the releases together in `dist/` (Linux or
 WSL; needs Rust with [cargo-mhgu-forge](https://github.com/Fexty12573/forge-rs), Go 1.22 or later, and `zip`). GitHub
-Actions runs it for every version tag ([.github/workflows/build.yml](.github/workflows/build.yml)) and drafts the
-release with the zips and `docs/releases/<version>.md`.
+Actions runs it on every push to `main` ([.github/workflows/build.yml](.github/workflows/build.yml)) and drafts the
+release of the newest `docs/releases/<version>.md`; publishing the draft makes the version's tag.
 
 | Folder | What |
 |---|---|

@@ -23,8 +23,8 @@ MHGURecomp's logs). The plugin's hooks are given as these offsets.
 
 ## The release files: Custom Quest 1.7
 
-GitHub builds them from the version's tag (`.github/workflows/build.yml`), with their checksums in `MD5SUMS.txt` on
-the release: `Custom_Quest_1.7.zip` (Windows), `_Linux.zip`, `_Linux_ARM64.zip` and `_macOS.zip`. Only the maker
+GitHub builds them when the version lands on `main` (`.github/workflows/build.yml`), with their checksums in
+`MD5SUMS.txt`, into a draft release: `Custom_Quest_1.7.zip` (Windows), `_Linux.zip`, `_Linux_ARM64.zip` and `_macOS.zip`. Only the maker
 differs between them; `cq.nro` (plugin build 48) is the same.
 
 ## The files of Custom Quest 1.6
