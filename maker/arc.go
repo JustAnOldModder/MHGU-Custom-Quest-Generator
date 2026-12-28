@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sync"
 )
 
 type ArcEntry struct {
@@ -56,19 +57,37 @@ func (t arcTOC) read(b []byte) ([]byte, error) {
 	if t.CSize == t.Size && (len(raw) == 0 || raw[0] != 0x78) {
 		return append([]byte(nil), raw...), nil
 	}
-	r, err := zlib.NewReader(bytes.NewReader(raw))
+	r, err := zlibReader(raw)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %v", t.Path, err)
 	}
-	defer r.Close()
-	d, err := io.ReadAll(r)
-	if err != nil {
+	defer zlibReaders.Put(r)
+	d := make([]byte, 0, min(t.Size+1, 1<<20)) // (a damaged table's size: no huge buffer)
+	w := bytes.NewBuffer(d)
+	if _, err := w.ReadFrom(r); err != nil {
 		return nil, fmt.Errorf("%s: %v", t.Path, err)
 	}
+	d = w.Bytes()
 	if uint32(len(d)) != t.Size {
 		return nil, fmt.Errorf("%s: %d bytes, the table says %d", t.Path, len(d), t.Size)
 	}
 	return d, nil
+}
+
+// the compressors and decompressors, kept: making one costs more than a quest file does
+var (
+	zlibWriters = sync.Pool{New: func() any { w, _ := zlib.NewWriterLevel(nil, zlib.BestCompression); return w }}
+	zlibReaders sync.Pool
+)
+
+func zlibReader(raw []byte) (io.ReadCloser, error) {
+	if r, ok := zlibReaders.Get().(io.ReadCloser); ok {
+		if err := r.(zlib.Resetter).Reset(bytes.NewReader(raw), nil); err != nil {
+			return nil, err
+		}
+		return r, nil
+	}
+	return zlib.NewReader(bytes.NewReader(raw))
 }
 
 func readArc(b []byte) ([]ArcEntry, error) {
@@ -99,9 +118,11 @@ func buildArc(ents []ArcEntry) ([]byte, error) {
 			return nil, fmt.Errorf("path too long for an ARC entry: %s", e.Path)
 		}
 		var z bytes.Buffer
-		w, _ := zlib.NewWriterLevel(&z, zlib.BestCompression)
+		w := zlibWriters.Get().(*zlib.Writer)
+		w.Reset(&z)
 		w.Write(e.Data)
 		w.Close()
+		zlibWriters.Put(w)
 		rec := make([]byte, 0x50)
 		copy(rec, e.Path)
 		binary.LittleEndian.PutUint32(rec[64:], e.Type)

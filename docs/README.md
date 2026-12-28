@@ -5,8 +5,9 @@ Hub's quest counter (Low Rank, High Rank and G Rank, in the starter Hub and in t
 Custom Quest Maker, a desktop program that makes the quests for that tab.
 
 These files say how the mod works, which problems came up while it was made, how each was fixed, and what the
-final files are. Every build was tested in game by the author, JustAnOldHunter, with a friend for the online tests.
-All work was done in December 2026: 1.4 on the 23rd, 1.5 on the 24th, 1.6 on the 26th.
+final files are. The builds were tested in game by the author, JustAnOldHunter, with a friend for the online tests (the Linux and
+macOS makers of 1.7 not yet). All work was done in December 2026: 1.4 on the 23rd, 1.5 on the 24th, 1.6 on the
+26th, 1.7 from the 26th to the 28th.
 
 ## The setup
 
@@ -20,7 +21,13 @@ All work was done in December 2026: 1.4 on the 23rd, 1.5 on the 24th, 1.6 on the
 Addresses: "main `0x...`" is an offset from the start of the game's code (main sits at `0x00200000` in
 MHGURecomp's logs). The plugin's hooks are given as these offsets.
 
-## The release files: Custom Quest 1.6
+## The release files: Custom Quest 1.7
+
+GitHub builds them from the version's tag (`.github/workflows/build.yml`), with their checksums in `MD5SUMS.txt` on
+the release: `Custom_Quest_1.7.zip` (Windows), `_Linux.zip`, `_Linux_ARM64.zip` and `_macOS.zip`. Only the maker
+differs between them; `cq.nro` (plugin build 48) is the same.
+
+## The files of Custom Quest 1.6
 
 | File | MD5 |
 |---|---|
@@ -102,14 +109,14 @@ mod's romfs, and the quests are files next to it.
 
 | What | Values |
 |---|---|
-| Quest IDs, Low and High Rank | 1090000-1090199 (slots 0-199) |
-| Quest IDs, G Rank | 1080000-1080199, 1070000-1070199, 1060000-1060099 (slots 200-699) |
-| Quest IDs, Arena (any rank) | 1020100-1020199 (slots 700-799) |
+| Quest IDs, Low and High Rank | 1090000-1090059 your own (slots 0-59), 1090060-1090199 the campaign's |
+| Quest IDs, G Rank | 1080000-1080199, 1070000-1070199 your own (slots 200-599), 1060000-1060099 the campaign's |
+| Quest IDs, Arena (any rank) | 1020100-1020149 your own (slots 700-749), 1020150-1020199 the campaign's |
 | The EX hunts of 1.4 | 1080000-1080017 |
 | Old IDs (moved to the new ones by the maker) | 10800-10999, 11500-11999 (Hub IDs, up to test 21), 1190000-1190499 (test 21) |
 | Quest list places | 2048 + slot (2048-2847) |
 | Counter tabs | the Hub's 8, 9 and 10 (star codes 7, 8, 9), which have no board in either Hub |
-| Save file | `custom_quest_flags.bin` in the save folder |
+| Save files | `custom_quest_flags.bin` (custom quests) and `campaign_flags.bin` (campaigns) in the save folder |
 | Online image | 0x1C00 bytes (7168): 8 bytes of header and the packed quest archive |
 
 The game, DE and the SDK use none of these quest IDs: the game's event quests are 101xxxx, 102xxxx, 111xxxx and
@@ -117,7 +124,8 @@ The game, DE and the SDK use none of these quest IDs: the game's event quests ar
 
 ## Limits and things left open
 
-- At most 200 Low / High Rank quests, 500 G Rank quests and 100 Arena quests.
+- At most 60 Low / High Rank quests, 400 G Rank quests and 50 Arena quests of your own (quests made before 1.7
+  beyond these keep working); 10 campaigns, each with up to 20 quests a rank and 50 Arena quests.
 - To be shared online a quest's packed archive (and a Surprise quest's hidden copy) must fit in 7160 bytes. Text is
   most of it; the maker warns.
 - Clears and NEW marks are kept per hunter name: two hunters with the same name share them. The file keeps 16
@@ -144,12 +152,13 @@ The game, DE and the SDK use none of these quest IDs: the game's event quests ar
 | Folder | What |
 |---|---|
 | `plugin/` | the Rust project of `cq.nro` |
-| `maker/` | the Go source of `Custom Quest Maker.exe` |
+| `maker/` | the Go source of `Custom Quest Maker` |
+| `.github/` | the GitHub build of every system's release |
 | `mod/` | the release's `README.txt`, and the 18 EX hunts that came with 1.4 (`romfs/nativeNX`; not in the 1.5 zip) |
 | `tools/quest/` | `qd.py` (questData reader), `verify.py` (checks quest archives and their loose copies), `fixplus.py` (adds a missing `questPlus_0000`) |
 | `tools/research/` | the static analysis scripts used on the game's code: `armdis.py`, `xref.py` (callers), `ann.py` (disassembly with literals), `dataref.py` (code that takes a data address) |
 | `tools/history/` | one-time scripts: `clonequest.py` (the test quests of builds 1-15), `migrate_old.py` (the old pack's Deviant quests to 11500-11517) |
-| `package.sh` | builds both programs and puts the release zip together in `dist/` (`--with-quests` adds the EX hunts) |
+| `package.sh` | builds the plugin and every system's maker and puts the release zips together in `dist/` (`--with-quests` adds the EX hunts) |
 
 Building:
 

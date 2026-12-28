@@ -290,3 +290,15 @@ only, and finds a monster's boss record by its ID (`this + 0xb5f0`).
 
 Since only the machine that runs a monster changes its rage, online the option holds for everyone only when every
 player has the plugin.
+
+## 15. Campaigns (1.7)
+
+`campaign.rs` draws the Hub counter's **Campaign** entry and its ranks on the counter's own rank screen (eight rows,
+scrolling when more ranks are open), and lists a rank's quests in the game's quest list. A rank opens once the ranks
+before it are passed; its Urgent Quest once its Key Quests are cleared.
+
+`cquest.rs` loads a campaign quest only when the game asks for it, and keeps clear and NEW flags per hunter and per
+campaign (number 0-9 and place) in `campaign_flags.bin`, apart from the custom quests'. It reads the maker's
+`loc/arc/quest/campaigns.txt` (`ID@place` entries), and still reads earlier test versions' own campaign IDs.
+
+A Surprise campaign's quest shows from its `q%07d.secret` files until the hunter has played it.

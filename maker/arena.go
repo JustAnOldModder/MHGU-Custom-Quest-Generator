@@ -55,7 +55,7 @@ func (m *Maker) arenaStages() []int {
 }
 
 func (m *Maker) acePath(id int) string {
-	return filepath.Join(m.in.OutDir, "loc", "arc", "quest", fmt.Sprintf("q%07d.ace", id))
+	return filepath.Join(m.root(id), "loc", "arc", "quest", fmt.Sprintf("q%07d.ace", id))
 }
 
 // a quest's .ace: its loadouts as the game's entry, then the talismans' slots

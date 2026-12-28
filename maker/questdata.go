@@ -26,20 +26,22 @@ const qdSize = 369
 var langs = []string{"eng", "fre", "ger", "ita", "spa", "chT", "chS"}
 
 type Boss struct {
-	Em      int `json:"em"`
-	Sub     int `json:"sub"`
-	Aura    int `json:"aura"`
-	Restore int `json:"restore"`
-	HP      int `json:"hp"`
-	Atk     int `json:"atk"`
-	Oth     int `json:"oth"`
-	Diff    int `json:"diff"`
-	Size    int `json:"size"`
-	SizeTbl int `json:"sizeTbl"`
-	Stam    int `json:"stam"`
+	Em      int  `json:"em"`
+	Sub     int  `json:"sub"`
+	Aura    int  `json:"aura"`
+	Restore int  `json:"restore"`
+	mate    bool // the Seltas the Queen brings (seltas.go)
+	HP      int  `json:"hp"`
+	Atk     int  `json:"atk"`
+	Oth     int  `json:"oth"`
+	Diff    int  `json:"diff"`
+	Size    int  `json:"size"`
+	SizeTbl int  `json:"sizeTbl"`
+	Stam    int  `json:"stam"`
 	// the options Aura carries (special.go): read from it, and Aura made from them when the quest is saved
 	Hyper   bool `json:"hyper"`
 	Enraged bool `json:"enraged"`
+	Frenzy  int  `json:"frenzy"`
 	// the start area chosen (areas.go; not in the record: its spawn file), 0 = the usual one
 	Area int `json:"area"`
 }
@@ -87,6 +89,7 @@ func (q *QD) Boss(k int) Boss {
 	b.Hyper, b.Enraged = decodeAura(b.Em, b.Aura)
 	if o := q.u32(qdOptions) >> (2 * k); b.Em != 0 { // (the option field: special.go)
 		b.Enraged = b.Enraged || o&optEnraged != 0
+		b.Frenzy = q.u32(qdOptions) >> (frzShift + 2*k) & 3
 	}
 	return b
 }
@@ -120,12 +123,15 @@ func (q *QD) Icons() []int {
 	return []int{q.u8(0xd6), q.u8(0xd7), q.u8(0xd8), q.u8(0xd9), q.u8(0xda)}
 }
 
-func (q *QD) SetMessages(id int) {
+func (q *QD) SetMessages(id int) { q.setMessageNames(fmt.Sprintf("%07d", id)) }
+
+// the texts it names: <base>_<language>, base 7 characters (the game takes the language folder from the 9th character)
+func (q *QD) setMessageNames(base string) {
 	for i, l := range langs {
 		o := 0xdf + 20*i
 		binary.LittleEndian.PutUint32(q.raw[o:], typeGMD)
 		name := make([]byte, 16)
-		copy(name, fmt.Sprintf("%07d_%s", id, l))
+		copy(name, base+"_"+l)
 		copy(q.raw[o+4:], name)
 	}
 }

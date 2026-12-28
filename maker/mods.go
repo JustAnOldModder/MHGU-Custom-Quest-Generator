@@ -25,12 +25,15 @@ var modMonsterNames = map[int]string{0x71: "Estrellian", 0x271: "Arbiter Estrell
 	0x302: "Dreadfire Rathalos", 0x325: "Fiercewater Nargacuga", 0x337: "Blastpeak Duramboros", 0x32e: "Landconquest Lagiacrus",
 	0x939: "Immortal Zinogre", 0x33f: "Iceblast Brachydios", 0x248: "Morudomunto",
 	// em149 beetles
-	0x95: "Lightenna", 0x195: "Scarlet Lightenna"}
+	0x95: "Lightenna", 0x195: "Scarlet Lightenna",
+	// em151 Hermitaur
+	0x297: "Gonngenn Hermitaur"}
 
 // the mod monsters whose bodies never disappear, so nothing can spawn after one (the user's tests, 2026-12-25)
 var modBodyStays = map[int]bool{0x71: true, 0x271: true, 0x471: true, 0xa6: true,
 	0xb39: true, 0x96e: true, 0x6f: true, 0xb07: true,
-	0x95: true, 0x195: true}
+	0x95: true, 0x195: true,
+	0x297: true} // (Gonngenn Hermitaur: the user's test, 2026-12-26; it can be spawned after another monster)
 
 // maps the mods add, which the game has no name for
 // the Estrellian arena: not in the map list (the user's choice)
@@ -41,11 +44,23 @@ var modStageNames = map[int]string{70: "Frontier arena (map 70)", 71: "Elzelion'
 // the second body of a mod's monster, as its own quests have it (like Dalamadur's tail): filled by the catalog
 var modPartner = map[int]int{}
 
+// DE monsters whose bodies stay too (the user's test of 4U's Crimson Fatalis, 2026-12-28)
+var deBodyStays = map[int]bool{0x60d: true}
+
+// whether a monster's body never disappears, so nothing can spawn after it
+func (c *Catalog) bodyStays(em int) bool {
+	return c.mods[em] != nil && modBodyStays[em] || deBodyStays[em]
+}
+
 // mod monsters that must be there from the start: spawned after another monster, they stay idle (the user's test of
 // Elzelion, 2026-12-25)
 var modStartOnly = map[int]bool{0xa6: true, 0xb39: true, 0x96e: true, 0x6f: true}
 
 const modIcon = 42 // the game's ? (the mods' own icons belong to their own quest IDs)
+
+// mod monsters shown with a game monster's icon instead: Gonngenn Hermitaur with Daimyo Hermitaur's (its own is not
+// drawn, the user's test)
+var modStandIcon = map[int]int{0x297: 18}
 
 // the name of a mod monster, "" for any other
 func modName(em int) string {
@@ -202,6 +217,9 @@ func (c *Catalog) addMods(stageCount map[int]int) {
 		stages := sortedKeys(mi.stages)
 		c.Monsters[em] = &MonInfo{Em: em, Name: modName(em), Mod: mi.mod, Stages: stages,
 			Ranks: sortedKeys(mi.ranks), Targets: len(mi.recs), Icon: modIcon, NoCap: true}
+		if ic, ok := modStandIcon[em]; ok {
+			c.Monsters[em].Icon = ic
+		}
 		if _, ok := modPartner[em]; ok {
 			c.Monsters[em].Extra = 1
 		}
@@ -242,10 +260,10 @@ func (c *Catalog) checkMod(s *Spec) error {
 			ka = true
 		}
 		if c.mods[b.Em] != nil {
-			b.Sub, b.Enraged = 0, false
+			b.Sub, b.Enraged, b.Frenzy = 0, false, 0
 			b.Aura = encodeAura(b.Em, false, false)
 		}
-		if c.mods[b.Em] == nil || !modBodyStays[b.Em] {
+		if !c.bodyStays(b.Em) {
 			others = append(others, *b)
 			continue
 		}
@@ -316,7 +334,7 @@ func (c *Catalog) withModBodies(bs []Boss) []Boss {
 		out = append(out, b)
 		if p, ok := modPartner[b.Em]; ok {
 			t := b
-			t.Em, t.Aura, t.Hyper, t.Enraged = p, 0, false, false
+			t.Em, t.Aura, t.Hyper, t.Enraged, t.Frenzy = p, 0, false, false, 0
 			c.modBody(b, &t)
 			out = append(out, t)
 		}

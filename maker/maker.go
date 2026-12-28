@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 type Spec struct {
@@ -47,6 +48,7 @@ type Spec struct {
 	Supply       []SupplyGroup `json:"supply"`            // your supply box (supply.go), null: the usual one
 	Sub          *SubQuest     `json:"sub"`               // the subquest (sub.go), null: none
 	subText      map[string]string
+	campID       int // a campaign's quest: its ID (campaign.go)
 }
 
 type Maker struct {
@@ -100,7 +102,7 @@ func uncrlf(s string) string { return strings.ReplaceAll(s, "\r\n", "\n") }
 
 // an installed quest of ours, as the editor shows it
 func (m *Maker) load(id int) (*Spec, error) {
-	r := m.ix.Mine[id]
+	r := m.ix.rec(id)
 	if r == nil {
 		return nil, fmt.Errorf("quest %d is not in this mod", id)
 	}
@@ -127,6 +129,10 @@ func (m *Maker) load(id int) (*Spec, error) {
 				s.Bosses[0], s.Bosses[i] = s.Bosses[i], s.Bosses[0]
 			}
 		}
+	}
+	// the Queen's Seltas (seltas.go), right after it
+	if i := queenAt(s.Bosses); i >= 0 && i+1 < len(s.Bosses) && plainMate(s.Bosses[i], s.Bosses[i+1]) {
+		s.Bosses = slices.Delete(s.Bosses, i+1, i+2)
 	}
 	// Dalamadur's tail half, Ahtal-Neset, a mod monster's second body: the maker adds them (build)
 	extra := map[int]bool{}
@@ -188,17 +194,19 @@ func huntathonKills(q *QD) int {
 // the quest's hidden version for the other hunters online (a Surprise quest): the archive with ? icons and the
 // objective without the monster's name; the plugin sends it in place of the quest's own
 func (m *Maker) surprisePath(id int) string {
-	return filepath.Join(m.in.OutDir, "loc", "arc", "quest", fmt.Sprintf("q%07d.sur", id))
+	return filepath.Join(m.root(id), "loc", "arc", "quest", fmt.Sprintf("q%07d.sur", id))
+}
+
+// where a quest's files are kept: a campaign's in its store, a custom quest's in the romfs
+func (m *Maker) root(id int) string {
+	if campIDOK(id) {
+		return m.in.StoreDir
+	}
+	return m.in.OutDir
 }
 
 func (m *Maker) freeID(s *Spec) (int, error) {
-	lo, hi := 0, 199
-	switch rangeOfSpec(s) {
-	case 1:
-		lo, hi = 200, arenaSlot-1
-	case 2:
-		lo, hi = arenaSlot, arenaSlot+99
-	}
+	lo, hi := customSlots(rangeOfSpec(s)) // (the others are kept for campaigns: deploy.go)
 	used := map[int]bool{}
 	for id := range m.ix.Mine {
 		if s, _, ok := slotOf(id); ok {
@@ -211,17 +219,17 @@ func (m *Maker) freeID(s *Spec) (int, error) {
 		}
 		return eventIDOf(s), nil
 	}
-	return 0, fmt.Errorf("no free quest slot left (%d quests of this kind)", hi-lo+1)
+	return 0, fmt.Errorf("no free quest slot left: your own quests have %d places of this kind (delete some)", hi-lo+1)
 }
 
 func (m *Maker) questPath(id int) string {
-	return filepath.Join(m.in.OutDir, "loc", "arc", "quest", fmt.Sprintf("q%07d.arc", id))
+	return filepath.Join(m.root(id), "loc", "arc", "quest", fmt.Sprintf("q%07d.arc", id))
 }
 
 // a quest's serial (the plugin starts its clear and NEW flags over when the quest at an ID changes): every save gives
 // the quest a new random one, so a new or edited quest starts uncleared; quests made before serials have none (0)
 func (m *Maker) serialPath(id int) string {
-	return filepath.Join(m.in.OutDir, "loc", "arc", "quest", fmt.Sprintf("q%07d.cqid", id))
+	return filepath.Join(m.root(id), "loc", "arc", "quest", fmt.Sprintf("q%07d.cqid", id))
 }
 
 func (m *Maker) serial(id int) uint32 {
@@ -268,13 +276,13 @@ func newSerial() uint32 {
 
 func (m *Maker) questFiles(id int) []string {
 	sid := fmt.Sprintf("%07d", id)
-	out := []string{m.questPath(id), m.serialPath(id), m.acePath(id), m.surprisePath(id),
-		filepath.Join(m.in.OutDir, "loc", "quest", "questData", "questData_"+sid+".ext"),
-		filepath.Join(m.in.OutDir, "loc", "quest", "questLink", "questLink_"+sid+".qdl"), m.supplyPath(id)}
+	out := []string{m.questPath(id), m.realPath(id), m.serialPath(id), m.acePath(id), m.surprisePath(id), m.surKeepPath(id),
+		filepath.Join(m.root(id), "loc", "quest", "questData", "questData_"+sid+".ext"),
+		filepath.Join(m.root(id), "loc", "quest", "questLink", "questLink_"+sid+".qdl"), m.supplyPath(id)}
 	for _, l := range langs {
-		out = append(out, filepath.Join(m.in.OutDir, l, "quest", "questData", "questData_"+sid+"_"+l+".gmd"))
+		out = append(out, filepath.Join(m.root(id), l, "quest", "questData", "questData_"+sid+"_"+l+".gmd"))
 	}
-	return append(out, m.hiddenGMDPaths(id)...)
+	return append(append(out, m.hiddenGMDPaths(id)...), m.secretFiles(id)...)
 }
 
 // a Surprise quest's hidden texts as loose files (<lang>/quest/questData/questData_<ID>_<lang>_hidden.gmd): online,
@@ -287,13 +295,13 @@ func hiddenGMD(l, sid string) string {
 func (m *Maker) hiddenGMDPaths(id int) []string {
 	var out []string
 	for _, l := range langs {
-		out = append(out, filepath.Join(m.in.OutDir, hiddenGMD(l, fmt.Sprintf("%07d", id))))
+		out = append(out, filepath.Join(m.root(id), hiddenGMD(l, fmt.Sprintf("%07d", id))))
 	}
 	return out
 }
 
 func (m *Maker) delete(id int) error {
-	if !ourID(id) {
+	if !ourID(id) && !campIDOK(id) {
 		return fmt.Errorf("%d is not a Custom Quest ID", id)
 	}
 	var errs []string
@@ -312,6 +320,11 @@ func (m *Maker) delete(id int) error {
 // the game quest a new quest starts from: a Hub quest of the same kind, the target's own first (its music and
 // settings), at the star or the nearest one in the rank
 func (c *Catalog) template(objective string, star, em int) *QuestRec {
+	// Nakarkos: the game's High Rank quest for it at any rank (the stats are the quest's own). Its quests are all
+	// Urgent ones, which the search below leaves out, and a quest built from another monster's leaves it stuck at 1 HP
+	if r := c.ix.ByID[questNakarkos]; em == emNakarkos && r != nil && r.Src == "game" {
+		return r
+	}
 	kind := 0 // a hunt: the game's Hunt quests, its Slay quests for a monster that cannot be captured
 	if objective == "slay" || objective == "hunt" && c.slayOnly(em) {
 		kind = 1
@@ -443,8 +456,38 @@ func hubStar(star int) int {
 	return star
 }
 
+// whether a quest of the game's (DE's, a mod's) with this monster as its target gives rewards at this rank. Rewards are
+// only ever of the quest's own rank.
+func (c *Catalog) hasRewards(em, star int) bool {
+	return slices.ContainsFunc(c.rewards[[2]int{em, rankOfStar(star)}], func(s rewardSrc) bool { return usableRewards(s.rec) })
+}
+
+func usableRewards(r *QuestRec) bool { return r.Link[8] != "" && r.Link[8] != "rem_000000" }
+
+// rewards with no large monster's materials: those of a quest of the game's for the rank that has no large monster
+// (gathering and small monsters), the Hub's and the nearest star first
+func (c *Catalog) plainRewards(star int) *QuestRec {
+	var best *QuestRec
+	bd := 1 << 30
+	for _, r := range c.ix.Quests {
+		q := r.QD
+		if r.Src != "game" || q.ID() >= 1000000 || rankTier(q) != rankOfStar(star) || len(q.Bosses()) != 0 || q.Target1() == 0 ||
+			!usableRewards(r) || strings.HasPrefix(r.Link[8], "rem_31") {
+			continue
+		}
+		d := abs(hubStar(q.Star()) - hubStar(star))
+		if !hub10(q) {
+			d += 20
+		}
+		if d < bd || d == bd && q.ID() < best.QD.ID() {
+			best, bd = r, d
+		}
+	}
+	return best
+}
+
 // the quest whose rewards a monster's quest gives: a quest with that target at the rank, the Hub's and the nearest
-// star first, then the Special Permits', the villages' and DE's
+// star first, then the Special Permits', the villages' and DE's; else plain rewards
 func (c *Catalog) rewardSource(em, star int) (*QuestRec, string) {
 	rank := rankOfStar(star)
 	try := func(rk int) *QuestRec {
@@ -479,12 +522,29 @@ func (c *Catalog) rewardSource(em, star int) (*QuestRec, string) {
 	if r := try(rank); r != nil {
 		return r, ""
 	}
-	for _, rk := range map[int][]int{1: {3, 5}, 3: {5, 1}, 5: {3, 1}}[rank] {
-		if r := try(rk); r != nil {
-			return r, "no quest of this rank has this monster as its target: rewards of another rank's quest"
-		}
+	if r := c.plainRewards(star); r != nil {
+		return r, "no quest of this rank has this monster as its target: rewards without large monster materials"
 	}
 	return nil, "no quest has this monster as its target: the template's rewards"
+}
+
+// the monsters a quest's rewards can be about: the target, or a Hunt all's monsters (second bodies aside)
+func rewardBosses(s *Spec) []int {
+	if s.Objective != "all" {
+		return []int{s.Bosses[0].Em}
+	}
+	var out []int
+	for i, b := range s.Bosses {
+		if !isPartner(s.Bosses, i) && !b.mate {
+			out = append(out, b.Em)
+		}
+	}
+	return out
+}
+
+// those of them with rewards at the quest's rank
+func (m *Maker) rewarded(s *Spec) []int {
+	return slices.DeleteFunc(rewardBosses(s), func(em int) bool { return !m.cat.hasRewards(em, s.Star) })
 }
 
 type built struct {
@@ -584,7 +644,7 @@ func (m *Maker) validate(s *Spec) error {
 		s.Objective = "hunt"
 	}
 	okStar := s.Star >= 1 && s.Star <= 7 || s.Star >= 11 && s.Star <= 14 || s.Star == exStar || s.Star == musouStar
-	if old := m.ix.Mine[s.ID]; !okStar && s.ID != 0 && old != nil && old.QD.Star() == s.Star && s.Star > 100 {
+	if old := m.ix.rec(s.ID); !okStar && s.ID != 0 && old != nil && old.QD.Star() == s.Star && s.Star > 100 {
 		okStar = true // a Special Permit level kept (the Deviant EX quests)
 	}
 	if !okStar {
@@ -634,11 +694,17 @@ func (m *Maker) validate(s *Spec) error {
 		if mi := m.cat.Monsters[b.Em]; mi != nil {
 			hyperOK = mi.HyperOK
 		}
-		b.Hyper = b.Hyper && hyperOK                  // (Hyper only where the game has the monster Hyper)
+		b.Hyper = b.Hyper && hyperOK // (Hyper only where the game has the monster Hyper)
+		if !frenzyEms[b.Em] || b.Frenzy < 0 || b.Frenzy > frzLater {
+			b.Frenzy = 0
+		}
 		b.Aura = encodeAura(b.Em, b.Hyper, b.Enraged) // (its options in the quest's byte 3: special.go)
 		b.Area = m.cat.checkArea(s.Stage, b.Area)     // (a start area of the map, else the usual: areas.go)
 	}
 	if err := m.cat.checkMod(s); err != nil {
+		return err
+	}
+	if err := m.checkQueen(s); err != nil {
 		return err
 	}
 	for i := range s.Zako {
@@ -646,6 +712,9 @@ func (m *Maker) validate(s *Spec) error {
 	}
 	if m.names.stage(s.Stage, "eng") == "" {
 		return fmt.Errorf("unknown map %d", s.Stage)
+	}
+	if s.campID != 0 && s.Stage == stageFortress && !(s.Objective == "hunt" && len(s.Bosses) == 1 && s.Bosses[0].Em == emLaoShan) {
+		return fmt.Errorf("in a campaign, the %s is only for a Lao-Shan Lung hunt", m.names.stage(stageFortress, "eng"))
 	}
 	if s.Objective != "all" && len(m.cat.withModBodies(s.Bosses)) > 5 {
 		return fmt.Errorf("too many monsters: a quest has 5 places")
@@ -656,6 +725,10 @@ func (m *Maker) validate(s *Spec) error {
 			return fmt.Errorf("unknown monster %#x", b.Em)
 		}
 		name := m.names.monster(b.Em, "eng")
+		// (the game has a Low Rank Nakarkos quest of its own, but a new quest with it in Low Rank stays at 1 HP)
+		if b.Em == emNakarkos && rankOfStar(s.Star) < 3 {
+			return fmt.Errorf("%s only works from High Rank (4★) up: in Low Rank it stays at 1 HP and never dies", name)
+		}
 		if b.Restore < 1 {
 			return fmt.Errorf("%s: restore 0 means it never appears; 1 or more", name)
 		}
@@ -721,11 +794,16 @@ func (m *Maker) build(s *Spec) (*built, error) {
 	if err := m.validate(s); err != nil {
 		return nil, err
 	}
+	if queenAt(s.Bosses) >= 0 { // Seltas Queen: with its Seltas (seltas.go)
+		orig := s.Bosses
+		s.Bosses, s.Spawn = m.withSeltas(s)
+		defer func() { s.Bosses = orig }()
+	}
 	if k, tail, ok := kaLast(s.Bosses); ok && s.Objective == "all" { // Ahtal-Ka in Hunt all: last, with Ahtal-Neset
 		orig := s.Bosses // (detables.go)
 		ka := orig[k]
 		t := ka
-		t.Em, t.Aura, t.Hyper, t.Enraged, t.Size, t.SizeTbl = tail, 0, false, false, 100, 0
+		t.Em, t.Aura, t.Hyper, t.Enraged, t.Frenzy, t.Size, t.SizeTbl = tail, 0, false, false, 0, 100, 0
 		var bs []Boss
 		for i, b := range orig {
 			if i != k {
@@ -737,7 +815,7 @@ func (m *Maker) build(s *Spec) (*built, error) {
 	} else if tail, ok := partnerOf(s.Bosses[0].Em); ok && modPartner[s.Bosses[0].Em] == 0 { // its second half or companion as the second boss, its stats
 		orig := s.Bosses
 		t := orig[0]
-		t.Em, t.Aura, t.Hyper, t.Enraged = tail, 0, false, false
+		t.Em, t.Aura, t.Hyper, t.Enraged, t.Frenzy = tail, 0, false, false, 0
 		if _, ok := companion[orig[0].Em]; ok { // (Ahtal-Neset as in the game's quests: its own size)
 			t.Size, t.SizeTbl = 100, 0
 		}
@@ -749,20 +827,33 @@ func (m *Maker) build(s *Spec) (*built, error) {
 		s.Bosses = bs
 		defer func() { s.Bosses = orig }()
 	}
+	if (noSmallStage[s.Stage] || s.Arena != 0) && s.Small {
+		s.Small = false
+		defer func() { s.Small = true }()
+	}
 	out := &built{files: map[string][]byte{}}
 	note := func(f string, a ...any) { out.notes = append(out.notes, fmt.Sprintf(f, a...)) }
-	rank := rankOfStar(s.Star)
-	// the ID: kept, unless the quest moves between the G Rank range and the Low / High Rank one
-	old := m.ix.Mine[s.ID]
-	id := s.ID
-	want := rangeOfSpec(s) // the ID range: Low / High Rank, G Rank or Arena
-	if slot, current, ok := slotOf(id); ok && !current && rangeOfSlot(slot) == want {
-		id = eventIDOf(slot) // an earlier version's ID: this slot's event ID
+	if (len(s.Bosses) > 1 || s.Objective == "huntathon") && slices.ContainsFunc(s.Bosses, func(b Boss) bool { return b.Em == emNakarkos }) {
+		note("Nakarkos: the game only has it alone in a Hunt; otherwise it may stay at 1 HP and never die")
 	}
-	if slot, _, ok := slotOf(id); id == 0 || !ok || rangeOfSlot(slot) != want {
-		var err error
-		if id, err = m.freeID(s); err != nil {
-			return nil, err
+	rank := rankOfStar(s.Star)
+	// the ID: kept, unless the quest moves between the G Rank range and the Low / High Rank one (a campaign's
+	// quest: the ID campaign.go gives it)
+	old := m.ix.rec(s.ID)
+	id := s.ID
+	if s.campID != 0 {
+		id = s.campID
+	} else {
+		old = m.ix.Mine[s.ID]
+		want := rangeOfSpec(s) // the ID range: Low / High Rank, G Rank or Arena
+		if slot, current, ok := slotOf(id); ok && !current && rangeOfSlot(slot) == want && !campSlotKept(slot) {
+			id = eventIDOf(slot) // an earlier version's ID: this slot's event ID
+		}
+		if slot, _, ok := slotOf(id); id == 0 || !ok || rangeOfSlot(slot) != want {
+			var err error
+			if id, err = m.freeID(s); err != nil {
+				return nil, err
+			}
 		}
 	}
 	out.id = id
@@ -921,7 +1012,7 @@ func (m *Maker) build(s *Spec) (*built, error) {
 	for k := 0; k < 5; k++ {
 		if k < len(s.Bosses) {
 			b := s.Bosses[k]
-			if b.Size != 100 { // a size of the user's: no size table, which would replace it with its random size
+			if b.Size != 100 || m.cat.oneSize(b.Em) { // one size only, or a size of the user's: no size table, which would replace it with its random size
 				b.SizeTbl = 0 // (main 0x684b4; the game's own quests with another size have table 0 too)
 			}
 			q.SetBoss(k, b)
@@ -938,19 +1029,16 @@ func (m *Maker) build(s *Spec) (*built, error) {
 	} else {
 		q.set8(0xb2, 0)
 	}
-	icons := []int{}
-	seen := map[int]bool{}
+	icons := []int{} // one per large monster, two of a kind too (as in the game's quests)
 	for i, b := range s.Bosses {
 		if s.Objective != "all" && i > 0 {
 			break
 		}
-		if i > 0 && isPartner(s.Bosses, i) { // (none for the maker's own Ahtal-Neset, Dalamadur's tail)
+		if i > 0 && (isPartner(s.Bosses, i) || b.mate) { // (none for the maker's own Ahtal-Neset, Dalamadur's tail, Seltas)
 			continue
 		}
-		ic := m.cat.icon(b.Em, b.hyperAura())
-		if ic != 0 && !seen[ic] {
+		if ic := m.cat.icon(b.Em, b.hyperAura()); ic != 0 {
 			icons = append(icons, ic)
-			seen[ic] = true
 		}
 	}
 	for k := 0; k < 5; k++ {
@@ -963,6 +1051,9 @@ func (m *Maker) build(s *Spec) (*built, error) {
 	q.SetMessages(id)
 
 	// resources
+	if err := m.spreadAreas(s, note); err != nil {
+		return nil, err
+	}
 	var link Link
 	ownSets := map[string][]byte{} // spawn files of the quest's own (areas.go)
 	keep := old != nil && old.QD.Stage() == s.Stage
@@ -975,6 +1066,10 @@ func (m *Maker) build(s *Spec) (*built, error) {
 		want := s.Bosses[k].Area // (its start area: chosen, else the usual one; areas.go)
 		if want == 0 {
 			want = m.cat.usualArea(s.Stage, s.Bosses[k].Em)
+		}
+		if k > 0 && s.Bosses[k].mate { // the Queen's Seltas: where the Queen is
+			link[k] = link[k-1]
+			continue
 		}
 		// a mod monster's second body on a map its quests don't use, or with a chosen area: it starts with the first
 		if k > 0 {
@@ -1027,6 +1122,7 @@ func (m *Maker) build(s *Spec) (*built, error) {
 	// (not the game's Arena reward tables, rem_31xxxx, that the test builds' Arena quests had: picked anew)
 	sameRewards := old != nil && s.RewardFrom == 0 && rankTier(old.QD) == rank && len(old.QD.Bosses()) > 0 &&
 		!strings.HasPrefix(oldLink[8], "rem_31") &&
+		len(m.rewarded(s)) == len(rewardBosses(s)) &&
 		old.QD.Boss(0).Em == s.Bosses[0].Em && (len(s.Bosses) < 2 || len(old.QD.Bosses()) > 1 && old.QD.Boss(1).Em == s.Bosses[1].Em)
 	if sameRewards {
 		copy(link[8:14], oldLink[8:14])
@@ -1037,31 +1133,40 @@ func (m *Maker) build(s *Spec) (*built, error) {
 			if src == nil {
 				return nil, fmt.Errorf("quest %d (rewards) not found", s.RewardFrom)
 			}
+			if rankTier(src.QD) != rank {
+				note("rewards: the quest you chose is of another rank, so its materials are too")
+			}
 		} else {
+			// (a Hunt all's: from its monsters that have rewards at this rank, the first two; the others give none)
+			with := m.rewarded(s)
+			first := s.Bosses[0].Em
+			if len(with) > 0 {
+				first = with[0]
+			}
 			var why string
-			src, why = m.cat.rewardSource(s.Bosses[0].Em, s.Star)
+			src, why = m.cat.rewardSource(first, s.Star)
 			if why != "" {
 				note("rewards: %s", why)
 			}
-			if s.Objective == "all" && len(s.Bosses) > 1 {
-				for i := 1; i < len(s.Bosses); i++ { // (the second monster, not a second body)
-					if !isPartner(s.Bosses, i) {
-						src2, _ = m.cat.rewardSource(s.Bosses[i].Em, s.Star)
-						break
-					}
-				}
+			if s.Objective == "all" && len(with) > 1 {
+				k := max(1, slices.IndexFunc(with, func(em int) bool { return em != first })) // (the next other one)
+				src2, _ = m.cat.rewardSource(with[k], s.Star)
 			}
 		}
+		plain := src == nil && s.RewardFrom == 0 // (no table of the game's: the maker's own, rewards.go)
 		if src == nil {
 			src = tpl
 		}
 		link[8], link[9], link[10], link[11] = src.Link[8], src.Link[9], src.Link[10], src.Link[11]
+		if plain {
+			link[8], link[9], link[10], link[11] = ownRemName(id), "rem_000000", "rem_000000", "rem_000000"
+		}
 		if src2 != nil && src2.Link[8] != "" {
 			link[9] = src2.Link[8]
 		}
 		link[12] = "rem_000000"
 		link[13] = src.Link[13]
-		if link[13] == "" || link[13] == "supp_0000000" || rankTier(src.QD) != rank {
+		if link[13] == "" || link[13] == "supp_0000000" || rankTier(src.QD) != rank || len(src.QD.Bosses()) == 0 {
 			link[13] = tpl.Link[13]
 		}
 	}
@@ -1200,6 +1305,9 @@ func (m *Maker) build(s *Spec) (*built, error) {
 	s.subText = nil
 	if sub != nil {
 		so, link[12], s.subText = sub.SubQuest, sub.rem, sub.text
+		if link[12] == ownRem {
+			link[12] = ownRemName(id)
+		}
 	}
 	if arena == nil {
 		q.set8(0x29, so.Type)
@@ -1215,6 +1323,15 @@ func (m *Maker) build(s *Spec) (*built, error) {
 		link[14] = mostCommon(v, nil)
 	} else {
 		link[14] = "0000"
+	}
+	for k := 8; k < 13; k++ {
+		if link[k] == ownRemName(id) {
+			d, err := m.plainTable(tpl)
+			if err != nil {
+				return nil, err
+			}
+			ownSets[linkPath(k, link[k])] = d
+		}
 	}
 	var ents []ArcEntry
 	have := map[string]bool{}
@@ -1651,8 +1768,9 @@ func (m *Maker) hiddenTexts(gmds map[string][]byte, s *Spec, id int) (map[string
 	return out, nil
 }
 
-// the verb of a one-target objective line: its first word ("Hunt a Rathalos" -> "Hunt"; German keeps the line's
-// full stop: "Erjage einen Rathalos." -> "Erjage."), in Chinese its first two characters ("狩獵1頭火龍" -> "狩獵")
+// the verb of a one-target objective or subquest line: its first word ("Hunt a Rathalos" -> "Hunt"; German keeps the
+// line's full stop: "Erjage einen Rathalos." -> "Erjage."), in Chinese its first two characters ("狩獵1頭火龍" ->
+// "狩獵"). The game's German subquest lines have no full stop and end in the verb ("Rathian-Schwanz abtrennen").
 func verbOnly(line, lang string) string {
 	if lang == "chT" || lang == "chS" {
 		if r := []rune(strings.TrimSpace(line)); len(r) > 2 {
@@ -1664,6 +1782,11 @@ func verbOnly(line, lang string) string {
 	if len(w) < 2 {
 		return line
 	}
+	if lang == "ger" && !strings.HasSuffix(strings.TrimSpace(line), ".") {
+		r := []rune(strings.TrimRight(w[len(w)-1], ",;:"))
+		r[0] = unicode.ToUpper(r[0])
+		return string(r)
+	}
 	v := strings.TrimRight(w[0], ",;:")
 	if strings.HasSuffix(strings.TrimSpace(line), ".") && !strings.HasSuffix(v, ".") {
 		v += "."
@@ -1672,10 +1795,27 @@ func verbOnly(line, lang string) string {
 }
 
 func (m *Maker) save(s *Spec) (*built, error) {
+	m.tidyTexts(s)
+	b, err := m.build(s)
+	if err != nil {
+		return nil, err
+	}
+	if err := m.writeBuilt(s, b); err != nil {
+		return nil, err
+	}
+	if s.ID != 0 && s.ID != b.id && m.ix.rec(s.ID) != nil { // moved to the other ID range
+		m.delete(s.ID)
+	}
+	m.ix.rescanMine(m.in)
+	return b, nil
+}
+
+// a quest's texts as they are saved: trimmed, a new or changed description wrapped to the board's width
+func (m *Maker) tidyTexts(s *Spec) {
 	s.Title, s.Client = strings.TrimSpace(s.Title), strings.TrimSpace(s.Client)
 	s.Description = strings.TrimRight(strings.ReplaceAll(s.Description, "\r\n", "\n"), " \n")
 	keep := false // the quest's own description, unchanged: as it is
-	if old := m.ix.Mine[s.ID]; s.ID != 0 && old != nil {
+	if old := m.ix.rec(s.ID); s.ID != 0 && old != nil {
 		if t, _, err := questTexts(old.File, s.ID); err == nil && t["eng"] != nil && uncrlf(t["eng"][2]) == s.Description {
 			keep = true
 		}
@@ -1683,41 +1823,38 @@ func (m *Maker) save(s *Spec) (*built, error) {
 	if !keep {
 		s.Description = wrapText(s.Description, descWidth)
 	}
-	b, err := m.build(s)
-	if err != nil {
-		return nil, err
+}
+
+// a built quest's files into the mod folder (and those it no longer has, gone)
+func (m *Maker) writeBuilt(s *Spec, b *built) error {
+	for _, f := range append([]string{m.realPath(b.id), m.surKeepPath(b.id)}, m.secretFiles(b.id)...) { // (saved anew:
+		// no hidden copy of the old one; a Surprise campaign's quest gets a new one from showRank)
+		if err := os.Remove(f); err != nil && !os.IsNotExist(err) {
+			return err
+		}
 	}
 	for rel, data := range b.files {
-		p := filepath.Join(m.in.OutDir, rel)
+		p := filepath.Join(m.root(b.id), rel)
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			return nil, err
+			return err
 		}
-		tmp := p + ".tmp"
-		if err := os.WriteFile(tmp, data, 0o644); err != nil {
-			return nil, err
-		}
-		if err := os.Rename(tmp, p); err != nil {
-			os.Remove(tmp)
-			return nil, err
+		if err := writeFileAtomic(p, data); err != nil {
+			return err
 		}
 	}
 	if !s.Surprise { // (a Surprise quest no more: its hidden version goes)
 		for _, f := range append([]string{m.surprisePath(b.id)}, m.hiddenGMDPaths(b.id)...) {
 			if err := os.Remove(f); err != nil && !os.IsNotExist(err) {
-				return nil, err
+				return err
 			}
 		}
 	}
 	if _, ok := b.files[filepath.Join("loc", "arc", "quest", fmt.Sprintf("q%07d.supply", b.id))]; !ok { // (the usual box now)
 		if err := os.Remove(m.supplyPath(b.id)); err != nil && !os.IsNotExist(err) {
-			return nil, err
+			return err
 		}
 	}
-	if s.ID != 0 && s.ID != b.id && m.ix.Mine[s.ID] != nil { // moved to the other ID range
-		m.delete(s.ID)
-	}
-	m.ix.rescanMine(m.in)
-	return b, nil
+	return nil
 }
 
 // a capture quest's supply table: quest\supp\supp_<its ID>

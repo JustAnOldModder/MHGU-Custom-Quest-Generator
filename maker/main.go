@@ -54,14 +54,18 @@ func main() {
 		mk.arenaErr = errNoArena
 	}
 	mk.gear, mk.gearErr = loadGear(in)
+	old, oerr := mk.migrateCampaigns() // (first: the earlier versions' campaigns were in the romfs)
+	cerr := mk.syncCampaigns()
 	back, rerr := mk.restoreLoose()
 	moved, merr := mk.migrate()
-	if merr == nil {
-		merr = rerr
-	}
+	freed, kerr := mk.freeKeptSlots()
 	fixed, ferr := mk.fixRewards()
-	if merr == nil {
-		merr = ferr
+	derr := mk.deploy()
+	moved = append(moved, freed...)
+	for _, e := range []error{oerr, rerr, cerr, kerr, ferr, derr} {
+		if merr == nil {
+			merr = e
+		}
 	}
 	if *buildFlag != "" {
 		b, err := os.ReadFile(*buildFlag)
@@ -79,7 +83,7 @@ func main() {
 		for _, r := range back {
 			fmt.Println("files restored:", r)
 		}
-		for _, mv := range moved {
+		for _, mv := range append(old, moved...) {
 			fmt.Println("moved:", mv)
 		}
 		for _, f := range fixed {
@@ -91,7 +95,7 @@ func main() {
 		}
 		return
 	}
-	app := &App{in: in, ix: ix, names: names, cat: cat, mk: mk, token: newToken(), moved: moved, fixed: fixed, restored: back}
+	app := &App{in: in, ix: ix, names: names, cat: cat, mk: mk, token: newToken(), moved: moved, campMoved: old, fixed: fixed, restored: back}
 	if merr != nil {
 		app.moveErr = merr.Error()
 	}

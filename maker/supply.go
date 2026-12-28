@@ -41,7 +41,7 @@ type supplySide struct {
 }
 
 func (m *Maker) supplyPath(id int) string {
-	return filepath.Join(m.in.OutDir, "loc", "arc", "quest", fmt.Sprintf("q%07d.supply", id))
+	return filepath.Join(m.root(id), "loc", "arc", "quest", fmt.Sprintf("q%07d.supply", id))
 }
 
 func (m *Maker) supplyRead(id int) *supplySide {

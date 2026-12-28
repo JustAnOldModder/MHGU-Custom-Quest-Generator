@@ -9,16 +9,18 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
 type Install struct {
-	ModDir  string `json:"modDir"`  // the Custom Quest mod folder (where the exe is)
-	Root    string `json:"root"`    // the MHGURecomp folder
-	GameDir string `json:"gameDir"` // the game's nativeNX
-	DEDir   string `json:"deDir"`   // DE's nativeNX ("" = DE not found)
-	DEName  string `json:"deName"`
-	OutDir  string `json:"outDir"` // where our quests go: <ModDir>/romfs/nativeNX
+	ModDir   string `json:"modDir"`  // the Custom Quest mod folder (where the exe is)
+	Root     string `json:"root"`    // the MHGURecomp folder
+	GameDir  string `json:"gameDir"` // the game's nativeNX
+	DEDir    string `json:"deDir"`   // DE's nativeNX ("" = DE not found)
+	DEName   string `json:"deName"`
+	OutDir   string `json:"outDir"`   // where our quests go: <ModDir>/romfs/nativeNX
+	StoreDir string `json:"storeDir"` // where campaigns are kept: <ModDir>/campaigns (deploy.go)
 
 	resident     string            // resident.arc
 	residentLang map[string]string // lang -> resident_<lang>.arc
@@ -57,7 +59,8 @@ func gameNativeNX(p string) bool {
 }
 
 func findInstall(modDir string) (*Install, error) {
-	in := &Install{ModDir: modDir, OutDir: filepath.Join(modDir, "romfs", "nativeNX"), residentLang: map[string]string{}}
+	in := &Install{ModDir: modDir, OutDir: filepath.Join(modDir, "romfs", "nativeNX"), StoreDir: filepath.Join(modDir, "campaigns"),
+		residentLang: map[string]string{}}
 	st := loadSettings(modDir)
 	// the MHGURecomp folder: the parent of "mods"
 	if strings.EqualFold(filepath.Base(filepath.Dir(modDir)), "mods") {
@@ -100,9 +103,14 @@ func findInstall(modDir string) (*Install, error) {
 		}
 	}
 	if in.GameDir == "" {
-		return in, fmt.Errorf("the game's files were not found: looked for %s (nativeNX\\loc\\arc\\quest).\n"+
-			"Put this folder in MHGURecomp\\mods\\, or write the game's nativeNX folder in %s,\nfor example {\"gameDir\": \"D:/MHGURecomp/data/nativeNX\"}",
-			filepath.Join(in.Root, "data", "nativeNX"), settingsPath(modDir))
+		example := "D:/MHGURecomp/data/nativeNX"
+		if runtime.GOOS != "windows" {
+			example = "/home/you/MHGURecomp/data/nativeNX"
+		}
+		return in, fmt.Errorf("the game's files were not found: looked for %s (%s).\n"+
+			"Put this folder in %s, or write the game's nativeNX folder in %s,\nfor example {\"gameDir\": \"%s\"}",
+			filepath.Join(in.Root, "data", "nativeNX"), filepath.FromSlash("nativeNX/loc/arc/quest"),
+			filepath.FromSlash("MHGURecomp/mods/"), settingsPath(modDir), example)
 	}
 	// DE: the mod whose romfs has nativeNX/mhgu_de
 	if st.DEDir != "" && isDir(filepath.Join(st.DEDir, "mhgu_de")) {

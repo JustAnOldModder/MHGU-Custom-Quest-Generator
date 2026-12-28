@@ -1,24 +1,53 @@
-Custom Quest 1.6
+Custom Quest 1.7
 ================
 
 Part of MHGU Custom Quest Generator, by JustAnOldHunter. Free to use,
 change and share under the MIT license (LICENSE.txt), keeping the credit.
 
 Adds a "Custom Quest" tab after Event in the Hub's Low Rank, High Rank and
-G Rank quests (in the starter Hub and in the Pub), and a quest maker to fill
-it. Clears and NEW marks are kept per hunter.
+G Rank quests (in the starter Hub and in the Pub), a "Campaign" button at the
+Hub's quest counter, and a quest maker to fill both. Clears and NEW marks are
+kept per hunter.
 
 Needs MHGURecomp with Forge (tested on MHGURecomp 0.23.5, Forge 2.0.0).
 Works with MHGU Definitive Edition and the SDK.
 
-Install: put the "Custom Quest" folder in MHGURecomp\mods\.
+Install: put the "Custom Quest" folder in MHGURecomp's "mods" folder.
 Updating: copy this folder over the old one. Your quests stay: this zip
-holds no quests (the 18 EX Deviant hunts came with 1.4).
+holds no quests (the 18 EX Deviant hunts came with 1.4). Run the maker once
+after updating, then start the game.
 
-New in 1.6
+New in 1.7
 ----------
-New monsters
+Campaigns (at the Hub's quest counter)
+- Ranks HR1-HR7, G1-G4 and EX, up to 20 quests each. Clear the Key Quests to
+  get the Urgent, which opens the next rank.
+- Build your own or generate one, with Balanced or Chaotic randomness, Hard
+  Urgents, Always Enraged, Hyper, Frenzy, repeated monsters and bans.
+- Optional hidden Key Quests and Surprise quests.
+- Keep up to 10 campaigns and share them as .zip files. One is in the game at
+  a time; your progress in each is kept when you swap.
+- To play together, everyone needs this version and the same campaign on.
 
+Also new
+- A Randomize button in the quest editor.
+- Frenzy, from the start or during the hunt; DE's Apex monsters appear as
+  Apex. Both need MHGU Definitive Edition, and every player needs the plugin.
+- Always Enraged Molten Tigrex goes into his second enrage.
+- 4U Crimson Fatalis leaves his body behind, so he can't be in a Hunt-A-Thon.
+- Your own quests now have 60 Low / High Rank, 400 G Rank and 50 Arena places
+  (the other quest IDs are kept for campaigns).
+
+Rules the maker now follows
+- Deviants use their Special Permit attack: I in Low Rank, VI in High Rank,
+  G3 in G Rank.
+- Nakarkos is High Rank and up only.
+- Gogmazios' recommended HP is capped at 6,000 (Low) and 12,000 (High).
+- Monsters with one size no longer get a random one.
+- Random Hunt-A-Thons come with 3 Farcasters.
+
+Mod monsters
+------------
 Each needs its own monster mod, and those mods may not be fully compatible with each other. They all get along for me locally because I edited the mods to be compatible. I can't upload the compatibility fixes, but you can do it locally with Claude too.
 
 - Estrellian, Doom Estrellian and Arbiter Estrellian: https://gamebanana.com/mods/759266
@@ -34,22 +63,23 @@ Rules for those monsters
 - Elzelion, Howling Zinogre, Doragyurosu and Voljang must be there from the start, so a Hunt All with one has two monsters.
 - Any Estrellian has to come last and its butterflies take a large monster slot. You can only have one Estrellian per quest.
 
-Other additions
-
-- Subquests: wound or sever a part, mount and topple, or hunt a monster (Hunt All only), with editable rewards.
-- Supply box: you can edit items and amounts, limited to what a hunter can carry, across 40 slots.
-- Deliveries: later in the quest or after the subquest.
-- Arena: you can choose one SP art per loadout.
-- Monster HP: the stats now show it, and it follows the HP row.
-
-Fixes
-
-- A quest with a missing file no longer causes endless loading. The maker restores the file, and the plugin skips the quest until then.
-- EX and Musou quests that had an empty supply box now get a G Rank one.
+Starting the maker
+------------------
+Windows: run "Custom Quest Maker.exe" in this folder. It opens in an Edge
+window, or in the default browser.
+Linux (the Steam Deck too, in Desktop Mode): use the Linux zip, and run
+"Custom Quest Maker". If a double click does nothing, open a terminal in this
+folder and run:
+  chmod +x "Custom Quest Maker"; ./"Custom Quest Maker"
+macOS: use the macOS zip ("Custom Quest Maker" on Apple silicon, the
+"(Intel)" one on Intel). macOS blocks it the first time: in a terminal, in
+this folder:
+  xattr -dr com.apple.quarantine . ; chmod +x "Custom Quest Maker"*
+So far only the Windows maker has been used with the game.
 
 Making quests
 -------------
-1. Run "Custom Quest Maker.exe" in this folder. It opens in an Edge window.
+1. Start the maker.
 2. Choose the rank, the objective, the monsters and the map. Zenny, HR points
    and the monsters' stats are balanced from the game's own quests; untick
    "Balance from the game's own quests" to set them yourself.
@@ -75,13 +105,25 @@ Making quests
    Every hunter's game checks them when taking or joining the quest, with or
    without this mod.
 7. Save, then restart the game.
+The Randomize button picks what you tick: monsters, map and so on.
 
 Quests are saved in this folder (romfs\nativeNX). To share your quests, share
 the whole folder.
 
+Campaigns
+---------
+1. In the maker: "+ New campaign", then make your own quests or a random
+   campaign. "Import a campaign" takes a .zip someone exported.
+2. "Play this campaign" puts it in the game; "Turn off" takes it out. They are
+   kept in this folder's "campaigns" folder.
+3. In the game: Hub quest counter, Campaign.
+
 Online
 ------
-- Only the host needs this mod.
+- Only the host needs this mod for a Custom Quest (see below for the
+  exceptions).
+- Campaigns: everyone needs this version and the same campaign turned on.
+- Frenzy and Apex monsters: every player needs the plugin.
 - For a quest with a mod monster, expect every player to need that monster
   mod (not tested online without it).
 - Always Enraged: all players need the mod to ensure it works properly. It
@@ -91,9 +133,12 @@ Online
 
 Notes
 -----
-- Quest IDs: 1090000-1090199 (Low and High Rank); 1080000-1080199,
-  1070000-1070199 and 1060000-1060099 (G Rank); 1020100-1020199 (Arena).
-  Quests of earlier versions move to these when the maker starts.
+- Quest IDs of your own quests: 1090000-1090059 (Low and High Rank),
+  1080000-1080199 and 1070000-1070199 (G Rank), 1020100-1020149 (Arena).
+  The campaign in the game uses 1090060-1090199, 1060000-1060099 and
+  1020150-1020199. If one of your quests from an earlier version sits on one
+  of these, the maker moves it to a free place (its clear mark starts over).
+- Quests of older test versions move to these IDs when the maker starts.
 - The reward is a multiple of 100 z per faint: the game gives one more faint
   than the quest has when the reward isn't a multiple of the faint count.
   The maker rounds it, and fixes quests of earlier versions when it starts.
@@ -105,4 +150,5 @@ Notes
   folder.
 - If the maker can't find the game, make a file named
   "Custom Quest Maker settings.json" in this folder containing
-  {"gameDir": "D:/MHGURecomp/data/nativeNX"} (your game's nativeNX folder).
+  {"gameDir": "D:/MHGURecomp/data/nativeNX"} (your game's nativeNX folder;
+  on Linux or macOS, its path there).

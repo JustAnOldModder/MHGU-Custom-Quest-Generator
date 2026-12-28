@@ -12,7 +12,7 @@ import (
 // are there are left alone.
 func (m *Maker) restoreLoose() (restored []string, err error) {
 	var errs []string
-	for _, id := range sortedKeys(m.ix.Mine) {
+	for _, id := range append(sortedKeys(m.ix.Mine), sortedKeys(m.ix.Camp)...) {
 		n, e := m.restoreQuest(id)
 		if e != nil {
 			errs = append(errs, fmt.Sprintf("%d: %v", id, e))
@@ -38,19 +38,11 @@ func (m *Maker) restoreQuest(id int) (n int, err error) {
 	}
 	sid := fmt.Sprintf("%07d", id)
 	for _, e := range ents {
-		var rel string
-		switch e.Type {
-		case typeQD:
-			rel = filepath.Join("loc", "quest", "questData", "questData_"+sid+".ext")
-		case typeLink:
-			rel = filepath.Join("loc", "quest", "questLink", "questLink_"+sid+".qdl")
-		case typeGMD:
-			lang := e.Path[strings.LastIndex(e.Path, "_")+1:]
-			rel = filepath.Join(lang, "quest", "questData", "questData_"+sid+"_"+lang+".gmd")
-		default:
+		rel := looseFile(sid, e)
+		if rel == "" {
 			continue
 		}
-		p := filepath.Join(m.in.OutDir, rel)
+		p := filepath.Join(m.root(id), rel)
 		if isFile(p) {
 			continue
 		}

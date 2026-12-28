@@ -4,27 +4,30 @@ package main
 // money and rewards real quests give each monster at each star, and the resources to build a quest from.
 
 import (
+	"fmt"
 	"math"
 	"sort"
 )
 
 type MonInfo struct {
-	Em      int    `json:"em"`
-	Name    string `json:"name"`
-	DE      bool   `json:"de"`
-	Stages  []int  `json:"stages"`  // maps it appears on in the game's / DE's quests
-	Ranks   []int  `json:"ranks"`   // rank tiers (1, 3, 5) of those quests
-	Targets int    `json:"targets"` // quests where it is the target
-	Icon    int    `json:"icon"`
-	HyperOK bool   `json:"hyperOK"` // the game has it Hyper
-	Deviant bool   `json:"deviant"`
-	BaseHP  int    `json:"baseHP,omitempty"`    // hpbase.go
-	Fixed   int    `json:"fixed,omitempty"`     // the only map it works on (fixedStage)
-	Mod     string `json:"mod,omitempty"`       // another mod's monster: that mod's folder (mods.go)
-	Extra   int    `json:"extra,omitempty"`     // places its second body takes
-	AtStart bool   `json:"atStart,omitempty"`   // must be there from the start
-	Stays   bool   `json:"stays,omitempty"`     // its body never disappears
-	NoCap   bool   `json:"noCapture,omitempty"` // the game never captures it (only Slay quests)
+	Em       int    `json:"em"`
+	Name     string `json:"name"`
+	DE       bool   `json:"de"`
+	Stages   []int  `json:"stages"`  // maps it appears on in the game's / DE's quests
+	Ranks    []int  `json:"ranks"`   // rank tiers (1, 3, 5) of those quests
+	Targets  int    `json:"targets"` // quests where it is the target
+	Icon     int    `json:"icon"`
+	HyperOK  bool   `json:"hyperOK"`  // the game has it Hyper
+	FrenzyOK bool   `json:"frenzyOK"` // DE has its Frenzy
+	Deviant  bool   `json:"deviant"`
+	BaseHP   int    `json:"baseHP,omitempty"`    // hpbase.go
+	Fixed    int    `json:"fixed,omitempty"`     // the only map it works on (fixedStage)
+	OwnMap   int    `json:"ownMap,omitempty"`    // the map random quests put it on (randomStage)
+	Mod      string `json:"mod,omitempty"`       // another mod's monster: that mod's folder (mods.go)
+	Extra    int    `json:"extra,omitempty"`     // places its second body takes
+	AtStart  bool   `json:"atStart,omitempty"`   // must be there from the start
+	Stays    bool   `json:"stays,omitempty"`     // its body never disappears
+	NoCap    bool   `json:"noCapture,omitempty"` // the game never captures it (only Slay quests)
 }
 
 type StageInfo struct {
@@ -61,6 +64,7 @@ type Catalog struct {
 	single   map[int]*starData        // Hub star -> single-target quests
 	multi    map[int]*starData        // Hub star -> multi-monster quests
 	perMon   map[[2]int][]Boss        // (em, star) -> target records of Hub single-target quests
+	permit   map[[2]int][]int         // (Deviant, Special Permit level as a star) -> its attack rows
 	rewards  map[[2]int][]rewardSrc   // (em, rank tier) -> quests with that target
 	sets     map[int]map[int][]string // stage -> em -> setEmMain names (game quests)
 	setsAny  map[int][]string         // stage -> every setEmMain name used there
@@ -149,6 +153,26 @@ func (c *Catalog) goldSize(em int) int {
 	return int(math.Round(float64(r[5]) * 100))
 }
 
+// a monster of one size only: no crowns in em_size_scale_data (Fatalis, Akantor, Amatsu...). The game's quests give it
+// no size table; a table would roll it a random size.
+func (c *Catalog) oneSize(em int) bool {
+	if c.mods[em] != nil {
+		return false // (its own quests' size and table)
+	}
+	idx, ok := emRegistry[em]
+	if !ok {
+		var s int
+		if s, ok = c.standin[em]; ok {
+			idx, ok = emRegistry[s]
+		}
+	}
+	if !ok {
+		return false
+	}
+	r, ok := c.sizes[idx]
+	return ok && (r[3] <= 0 || r[5] < r[3])
+}
+
 func rankOfStar(star int) int {
 	switch {
 	case star >= 11:
@@ -221,7 +245,7 @@ func targetBoss(q *QD) (Boss, bool) {
 
 func buildCatalog(ix *Index, names *Names) *Catalog {
 	c := &Catalog{ix: ix, names: names, Monsters: map[int]*MonInfo{}, single: map[int]*starData{},
-		multi: map[int]*starData{}, perMon: map[[2]int][]Boss{}, rewards: map[[2]int][]rewardSrc{},
+		multi: map[int]*starData{}, perMon: map[[2]int][]Boss{}, permit: map[[2]int][]int{}, rewards: map[[2]int][]rewardSrc{},
 		sets: map[int]map[int][]string{}, setsAny: map[int][]string{}, esl: map[[2]int][]*QuestRec{},
 		plus: map[int][]string{}, standin: map[int]int{}, icons: map[[2]int]map[int]int{}, nando: names.Nando,
 		sizes: names.Sizes,
@@ -238,6 +262,17 @@ func buildCatalog(ix *Index, names *Names) *Catalog {
 		monStages[em][st] = true
 		if rank == 1 || rank == 3 || rank == 5 {
 			monRanks[em][rank] = true
+		}
+	}
+	// the Special Permits' attack rows: each Deviant's quests of each level (autoBoss)
+	for _, r := range c.ix.Quests {
+		if q := r.QD; r.Src == "game" && q.Star() > 100 && q.Star() < exStar {
+			for _, x := range q.Bosses() {
+				if x.Em>>8 == 4 {
+					key := [2]int{x.Em, q.Star()}
+					c.permit[key] = append(c.permit[key], x.Atk)
+				}
+			}
 		}
 	}
 	for _, r := range ix.Quests {
@@ -407,13 +442,13 @@ func buildCatalog(ix *Index, names *Names) *Catalog {
 		if em&0x1000 != 0 { // a small monster
 			continue
 		}
-		m := &MonInfo{Em: em, Stages: sortedKeys(sts), Ranks: sortedKeys(monRanks[em]), HyperOK: hyper[em],
-			Deviant: em>>8 == 4, Fixed: fixedStage[em], NoCap: c.slayOnly(em)}
+		m := &MonInfo{Em: em, Stages: sortedKeys(sts), Ranks: sortedKeys(monRanks[em]), HyperOK: hyper[em], FrenzyOK: frenzyEms[em],
+			Deviant: em>>8 == 4, Fixed: fixedStage[em], OwnMap: randomStage[em], NoCap: c.slayOnly(em)}
 		if _, ok := names.DE[em]; ok {
 			if deExcluded[em] {
 				continue
 			}
-			m.DE = true
+			m.DE, m.Stays = true, deBodyStays[em]
 		} else if _, ok := emRegistry[em]; !ok {
 			continue
 		}
@@ -459,6 +494,9 @@ func stageOrder(st int) int {
 // a monster's quest icon: the one its single-monster quests show (by aura: 1 = Hyper), else the game's table
 func (c *Catalog) icon(em, aura int) int {
 	if c.mods[em] != nil {
+		if ic, ok := modStandIcon[em]; ok {
+			return ic
+		}
 		return modIcon
 	}
 	best, n := 0, 0
@@ -526,6 +564,17 @@ func modeBoss(bs []Boss) Boss {
 	}
 }
 
+// every Deviant's attack rows at a Special Permit level
+func (c *Catalog) permitLevel(level int) []int {
+	var out []int
+	for k, v := range c.permit { // (in any order: the median is taken)
+		if k[1] == level {
+			out = append(out, v...)
+		}
+	}
+	return out
+}
+
 // the nearest star with data, in the same rank
 func nearestStar[T any](m map[int]T, star int) (T, int, bool) {
 	var zero T
@@ -546,6 +595,21 @@ func nearestStar[T any](m map[int]T, star int) (T, int, bool) {
 		return zero, 0, false
 	}
 	return m[best], best, true
+}
+
+// Monsters far tougher than the rest: the most HP the recommended stats give them in Low and High Rank, alone (G Rank:
+// as the game's quests have it). base is their HP when the monster's file can't be read.
+var hpLimits = map[int]struct{ base, low, high int }{
+	0x59: {17500, 6000, 12000}, // Gogmazios
+}
+
+// the highest HP row up to row whose rolls (row +- diff) all give at most limit HP
+func (c *Catalog) capRow(row, diff, base, limit int) int {
+	at := func(r int) int { return int(float32(c.hpMul(clampInt(r, 0, len(c.nando)-1))) * float32(base)) }
+	for row > 0 && at(row+diff) > limit { // (the multipliers only grow with the row)
+		row--
+	}
+	return row
 }
 
 // recommended stats for monster em at a star, alone (multi = false) or with others
@@ -579,7 +643,7 @@ func (c *Catalog) autoBoss(em, star, multi int) (Boss, string) {
 			}
 		}
 	} else {
-		b = Boss{Restore: 1, HP: 20, Atk: 20, Oth: 15, Diff: 2, Size: 100, SizeTbl: 2, Stam: 1}
+		b = Boss{Restore: 1, HP: 20, Atk: 20, Oth: 15, Size: 100, SizeTbl: 2, Stam: 1}
 	}
 	if em>>8 == 4 && c.mods[em] == nil && len(c.perMon[[2]int{em, star}]) == 0 { // a Deviant: its AI tier as in the Special Permits
 		switch {
@@ -605,7 +669,44 @@ func (c *Catalog) autoBoss(em, star, multi int) (Boss, string) {
 			b.Size, b.SizeTbl, b.Stam, b.Diff = r.Size, r.SizeTbl, r.Stam, r.Diff
 			note = "typical for the star"
 		}
-		b.Sub, b.Aura, b.Hyper, b.Enraged = 0, 0, false, false
+		b.Sub, b.Aura, b.Hyper, b.Enraged, b.Frenzy = 0, 0, false, false, 0
+	}
+	if c.oneSize(em) {
+		b.Size, b.SizeTbl = 100, 0
+	}
+	// no random HP roll (many of the game's own quests have none either): the game rolls it at spawn, and a mod that
+	// puts the quest's own HP back afterwards (Consistent Monster Stats) makes the monster's HP drop before your eyes
+	b.Diff = 0
+	if l, ok := hpLimits[em]; ok && star < 11 {
+		base, limit := l.base, l.high
+		if mi := c.Monsters[em]; mi != nil && mi.BaseHP > 0 {
+			base = mi.BaseHP
+		}
+		if rankOfStar(star) == 1 {
+			limit = l.low
+		}
+		if c.capRow(b.HP, b.Diff, base, limit) < b.HP {
+			b.HP = c.capRow(b.HP, b.Diff, base, limit)
+			note += fmt.Sprintf(", HP held to %d at most", limit)
+		}
+	}
+	// a game Deviant in a Low Rank, High Rank or G Rank quest: the attack of its Special Permit I, VI or G3 quest
+	// (the HP stays; a mod's monster of the Deviants' numbers keeps its own)
+	if em>>8 == 4 && c.mods[em] == nil && star <= 14 {
+		level, name := 101, "I"
+		switch rankOfStar(star) {
+		case 3:
+			level, name = 106, "VI"
+		case 5:
+			level, name = 113, "G3"
+		}
+		if recs := c.permit[[2]int{em, level}]; len(recs) > 0 {
+			b.Atk = median(recs)
+			note += ", attack as in its Special Permit " + name
+		} else if all := c.permitLevel(level); len(all) > 0 { // (some have G Rank permits only)
+			b.Atk = median(all)
+			note += ", attack as in the Deviants' Special Permit " + name
+		}
 	}
 	if multi > 1 {
 		b.HP = c.hpRow(c.hpMul(b.HP) * c.multiRatio(multi, 0))

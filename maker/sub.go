@@ -94,11 +94,33 @@ func (m *Maker) subOptions(s *Spec) []SubOption {
 	}
 	rank := rankOfStar(s.Star)
 	by, all := m.subSources(rank)
-	// the rewards and reward table: the same subquest's at this rank, else one of its kind at this rank
+	// the money and points: the same subquest's at this rank, else one of its kind at this rank. The item rewards:
+	// only a subquest's about a monster of this quest; else plain ones, so that no other monster's materials come out
 	add := func(k subKey, text map[string]string, same []*QuestRec) {
 		var src *QuestRec
-		if len(same) > 0 && rankTier(same[0].QD) == rank {
-			src = same[0]
+		rem := ""
+		for _, r := range same {
+			if rankTier(r.QD) != rank {
+				continue
+			}
+			if k.typ != subMount { // (the subquest names its monster)
+				src, rem = r, r.Link[12]
+				break
+			}
+			if t := r.QD.Target1(); slices.ContainsFunc(s.Bosses, func(b Boss) bool { return b.Em == t }) {
+				src, rem = r, r.Link[12]
+				break
+			}
+			if src == nil {
+				src = r
+			}
+		}
+		if rem == "" || rem == "rem_000000" {
+			if p := m.cat.plainRewards(s.Star); p != nil {
+				rem = p.Link[8]
+			} else {
+				rem = ownRem
+			}
 		}
 		if src == nil {
 			var kind []*QuestRec
@@ -114,7 +136,7 @@ func (m *Maker) subOptions(s *Spec) []SubOption {
 			src = kind[len(kind)/2]
 		}
 		out = append(out, SubOption{SubQuest: SubQuest{k.typ, k.em, k.count, src.QD.u32(0x3d), src.QD.u32(0x49), src.QD.u32(0x51)},
-			Label: text["eng"], text: text, rem: src.Link[12]})
+			Label: text["eng"], text: text, rem: rem})
 	}
 	keys := make([]subKey, 0, len(by))
 	for k := range by {
@@ -160,7 +182,7 @@ func (m *Maker) subOptions(s *Spec) []SubOption {
 		}
 	}
 	for _, k := range keys {
-		if k.typ == subMount && k.em == 0 {
+		if k.typ == subMount && k.em == 0 && !noMountStage[s.Stage] {
 			if t := text(k); t != nil {
 				add(k, t, by[k])
 			}

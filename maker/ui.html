@@ -57,6 +57,7 @@ textarea { resize: vertical; min-height: 150px; font-family: Consolas, "Cascadia
 .btn.primary:hover { background: var(--accent2); }
 .btn.danger { color: var(--bad); }
 .btn.small { padding: 4px 9px; font-size: 12px; }
+.picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px 12px; margin: 8px 0 12px; }
 .seg { display: inline-flex; gap: 6px; flex-wrap: wrap; }
 .mon { border: 1px solid var(--line); border-radius: 7px; padding: 10px 12px; margin-bottom: 10px; background: var(--panel2); }
 .mon .head { display: flex; gap: 10px; align-items: center; }
@@ -105,6 +106,27 @@ input.bad { border-color: var(--bad); }
 .gear .cells > .artpick { flex: 1 1 208px; margin: 0; }
 .artpick select { flex: 1; min-width: 0; }
 .hpval { white-space: nowrap; font-size: 15px; font-weight: 600; color: var(--accent2); }
+.pane { flex: 1; overflow: auto; padding: 18px 22px 90px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 2px; background: var(--panel2); border: 1px solid var(--line);
+  border-radius: 12px; padding: 1px 4px 1px 10px; font-size: 12px; }
+.chip button { background: none; border: 0; color: var(--muted); cursor: pointer; font: inherit; }
+.chip button:hover { color: var(--bad); }
+.cq { display: grid; grid-template-columns: 140px 1fr auto; gap: 12px; align-items: center; padding: 8px 0;
+  border-top: 1px solid var(--line); }
+.cq .t { font-weight: 600; }
+.cq .d { color: var(--muted); font-size: 12px; }
+.cq.key select { border-color: var(--accent); }
+.cq.urgent select { border-color: var(--bad); }
+.cq.blind { grid-template-columns: 140px 1fr; }
+.cq.blind .tag { font-size: 12px; color: var(--muted); }
+.ranks { margin-bottom: 12px; gap: 5px; }
+.ranks button { padding: 5px 9px; font-size: 13px; }
+.kmm { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.kmm input { width: 70px; }
+.opt { display: flex; gap: 8px; align-items: center; }
+.opt .pct { display: inline-flex; gap: 4px; align-items: center; color: var(--muted); font-size: 13px; }
+.opt .pct input[type=number] { width: 62px; padding: 3px 6px; }
 </style>
 </head>
 <body>
@@ -118,6 +140,15 @@ input.bad { border-color: var(--bad); }
     <div id="groups"></div>
   </aside>
   <section id="editor">
+    <div class="card" id="campbar" style="display:none">
+      <h2>Campaign quest</h2>
+      <div class="row" style="align-items:flex-end">
+        <div class="field" style="margin:0"><label>In the campaign</label><div id="cbname"></div></div>
+        <div class="field" style="margin:0;max-width:220px"><label for="cbkind">In its rank it is</label>
+          <select id="cbkind"><option value="0">A quest</option><option value="1">A Key Quest</option><option value="2">The Urgent Quest</option></select></div>
+        <div style="flex:0 0 auto"><button class="btn" id="cbback">Back to the campaign</button></div>
+      </div>
+    </div>
     <div class="card">
       <h2>Quest <span id="qid" class="pill"></span></h2>
       <div class="balbox">
@@ -133,6 +164,30 @@ input.bad { border-color: var(--bad); }
         <textarea id="desc" placeholder="What the client says. Lines over 40 characters are broken for you; 7 lines fit."></textarea>
         <div class="hint" id="deschint"></div>
       </div>
+    </div>
+
+    <div class="card" id="randcard">
+      <h2>Randomizer</h2>
+      <label class="check"><input type="checkbox" id="rndall" checked> Select all</label>
+      <div class="picks">
+        <label class="check"><input type="checkbox" data-rnd="rank" checked> Rank</label>
+        <label class="check"><input type="checkbox" data-rnd="objective" checked> Objective</label>
+        <label class="check"><input type="checkbox" data-rnd="monsters" checked> Monster/s</label>
+        <label class="check"><input type="checkbox" data-rnd="count" checked> How many monsters</label>
+        <label class="check"><input type="checkbox" data-rnd="areas" checked> Monster start area</label>
+        <label class="check"><input type="checkbox" data-rnd="map" checked> Map</label>
+        <label class="check"><input type="checkbox" data-rnd="start" checked> Player start area</label>
+        <label class="check"><input type="checkbox" data-rnd="sub" checked> Subquest</label>
+      </div>
+      <div class="hint">What the random picks can include:</div>
+      <div class="picks">
+        <label class="check"><input type="checkbox" id="rndex" checked> EX and Musou ranks</label>
+        <label class="check" id="rnddebox"><input type="checkbox" id="rndde" checked> DE monsters</label>
+        <label class="check" id="rndmodbox"><input type="checkbox" id="rndmod"> Mod monsters</label>
+        <label class="check" title="The same monster can be picked twice or more"><input type="checkbox" id="rndrepeat"> Repeated monsters</label>
+      </div>
+      <button class="btn primary rndbtn" id="rndgo">Randomize</button>
+      <div class="hint">Stats aren't randomized: with Balance ticked they follow the new rank and monsters as usual, unticked they stay as you set them. Nothing is written until you press Save.</div>
     </div>
 
     <div class="card">
@@ -237,6 +292,53 @@ input.bad { border-color: var(--bad); }
 
     <div class="where" id="where"></div>
   </section>
+  <input type="file" id="cimport" accept=".zip" hidden>
+  <section id="campview" class="pane" style="display:none"></section>
+  <section id="newcamp" class="pane" style="display:none">
+    <div class="card">
+      <h2>New campaign</h2>
+      <div class="field" style="max-width:360px"><label for="cname">Name</label><input type="text" id="cname" maxlength="24" placeholder="Its name in the maker"></div>
+      <div class="seg" id="ckind"><button data-v="empty" class="on">Make my own quests</button><button data-v="random">Random campaign</button></div>
+      <div class="hint">A campaign has the ranks HR1 to HR7, G1 to G4 and EX, each with up to 20 quests. A rank opens once the ranks before it are passed; its Urgent Quest appears once its Key Quests are cleared, and clearing the Urgent passes the rank. The game shows one campaign at a time, under the Hub counter's Campaign button; you choose which here. Its quests use quest IDs kept for campaigns, so your own quests have 60 Low / High Rank, 400 G Rank and 50 Arena places.</div>
+      <div class="picks" style="margin-bottom:0">
+        <label class="check"><input type="checkbox" id="chidekeys"> Hide Key Quests</label>
+        <label class="check"><input type="checkbox" id="csurprise"> Surprise quests</label>
+      </div>
+      <div class="hint">Hide Key Quests: they are mixed in with the others, so you can't tell which they are. Surprise: in the game a quest is only its type and number (like “Hunt 3”), with a ? icon. The maker hides them too, unless you ask to see them.</div>
+    </div>
+    <div class="card" id="crandom" style="display:none">
+      <h2>Random quests</h2>
+      <div class="row">
+        <div class="field"><label>Quests per rank (1 to 20)</label>
+          <div class="kmm">from <input type="number" id="qmin" min="1" max="20" value="20"> to <input type="number" id="qmax" min="1" max="20" value="20"></div></div>
+        <div class="field"><label>Key Quests per rank</label>
+          <div class="kmm">from <input type="number" id="kmin" min="0" max="19" value="7"> to <input type="number" id="kmax" min="0" max="19" value="7"></div></div>
+      </div>
+      <div class="picks" style="margin-bottom:6px"><label class="check"><input type="checkbox" id="cex" checked> EX Rank, above G4 (same numbers)</label></div>
+      <div class="field"><label>Mode</label><div class="seg" id="cmode"><button data-v="balanced" class="on">Balanced</button><button data-v="chaotic">Chaotic</button></div>
+        <div class="hint" id="cmodehint"></div></div>
+      <div class="picks">
+        <label class="check"><input type="checkbox" id="chard"> Hard Urgent</label>
+        <div class="opt"><label class="check"><input type="checkbox" id="cenraged"> Always Enraged</label>
+          <span class="pct" id="cenragedw" title="Chance for each monster"><input type="number" id="cenragedp" min="1" max="100" value="25" aria-label="Always Enraged chance">%</span></div>
+        <div class="opt"><label class="check"><input type="checkbox" id="chyper"> Hyper</label>
+          <span class="pct" id="chyperw" title="Chance for each monster"><input type="number" id="chyperp" min="1" max="100" value="25" aria-label="Hyper chance">%</span></div>
+        <div class="opt"><label class="check"><input type="checkbox" id="cfrenzy"> Frenzy</label>
+          <span class="pct" id="cfrenzyw" title="Chance for each monster"><input type="number" id="cfrenzyp" min="1" max="100" value="25" aria-label="Frenzy chance">%</span></div>
+        <label class="check" id="cdebox"><input type="checkbox" id="cde" checked> DE monsters</label>
+        <label class="check" id="cmodbox"><input type="checkbox" id="cmods" checked> Mod monsters</label>
+        <label class="check"><input type="checkbox" id="crepeat"> Repeated monsters</label>
+      </div>
+      <div class="hint">Hard Urgent: each Urgent Quest is a Hunt all of 5 monsters. Always Enraged, Hyper and Frenzy: quests can have these states; the % is the chance each monster gets it. Repeated monsters: the same monster can come again within a rank, and twice or more in one Hunt all (Ahtal-Ka, Seltas Queen, mod monsters and bodies that stay still come once a quest). Every quest is a Hunt, Capture, Hunt-A-Thon or Hunt all (no Arena quests; the Fortress only for Lao-Shan Lung; Nakarkos and Amatsu only on their own maps; Ahtal-Ka and Gogmazios only on Forlorn Citadel; Nakarkos never in Low Rank), with the maker's balance for its rank.</div>
+      <div class="sub">Banned from the random quests</div>
+      <div class="row">
+        <div class="field"><label for="banmon">Monsters</label><select id="banmon"></select><div class="chips" id="banmons"></div></div>
+        <div class="field"><label for="banmap">Maps</label><select id="banmap"></select><div class="chips" id="banmaps"></div></div>
+        <div class="field"><label for="bantype">Quest types</label><select id="bantype"></select><div class="chips" id="bantypes"></div></div>
+      </div>
+    </div>
+    <button class="btn primary" id="cmake">Create campaign</button>
+  </section>
 </main>
 <div class="bar">
   <button class="btn primary" id="save">Save quest</button>
@@ -254,6 +356,9 @@ let monByEm = {};
 let rewardCache = {};
 let dirty = false;
 let origStar = 0;          // a loaded quest's own star (kept when it is a Special Permit level)
+let view = "quest";        // what's shown: "quest" (the editor), "camp" (a campaign), "newcamp"
+let campQ = null;          // the editor holds a campaign's quest: { slot, rank, kind }
+let curCamp = -1, curRank = 0, busy = false;
 
 async function api(path, body) {
   const r = await fetch(path, { method: body === undefined ? "GET" : "POST", headers: { "X-Token": TOKEN,
@@ -277,6 +382,7 @@ function monName(em) { const m = monByEm[em]; return m ? m.name : "#" + em.toStr
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 // a monster's options (the maker's special.go): what they do (the box's tooltip), and the note shown when ticked
 function enragedHint(em) {
+  if (em === 0x220) return "Always Enraged: Molten Tigrex goes into his second, stronger enrage as soon as the fight starts and stays in it to the end.";
   return em === 0x407
     ? "Always Enraged: Bloodbath Diablos starts the quest in its last, all-red rage stage and stays in it to the end. It is enraged as soon as the fight starts and stays enraged, without getting tired from it."
     : "Always Enraged: enraged as soon as the fight starts (no roar) and to the end of the quest, without getting tired from it.";
@@ -284,7 +390,7 @@ function enragedHint(em) {
 const ENRAGED_NOTE = "Always Enraged: all players need the mod to ensure this works properly. It can still be used online, but the Always Enraged state may not be consistent.";
 // Ahtal-Ka (0x58) brings Ahtal-Neset, which the maker adds (detables.go): one Ahtal-Ka, at most 4 monsters of yours with
 // it; in Hunt all large monsters it comes in last with Ahtal-Neset (the last group of the spawn order); no Hunt-A-Thon
-const KA = 0x58;
+const KA = 0x58, NAKARKOS = 0x54; // (Nakarkos: High Rank and up, alone in a Hunt)
 function kaIn() { return spec.bosses.some(b => b.em === KA); }
 function kaHunt() { return spec.objective === "all" && kaIn(); }
 function kaToEnd() { // (the list in the order the monsters come in)
@@ -598,8 +704,29 @@ function onGrade(e) {
   dirty = true;
   renderArenaCard();
 }
+function plural(n) { return n === 1 ? "1 quest" : n + " quests"; }
+function renderCampList(g) {
+  const div = document.createElement("div"); div.className = "group";
+  div.innerHTML = `<h3>Campaigns</h3>`;
+  for (const c of D.campaigns || []) {
+    const b = document.createElement("button");
+    b.className = "qitem" + (view === "camp" && curCamp === c.slot || view === "quest" && campQ && campQ.slot === c.slot ? " sel" : "");
+    b.innerHTML = `${c.active ? "\u25b6 " : ""}${esc(c.name)}<span class="id">${c.active ? "playing \u00b7 " : ""}${plural(campSize(c))}</span>`;
+    b.onclick = () => openCampaign(c.slot);
+    div.appendChild(b);
+  }
+  const nb = document.createElement("button"); nb.className = "qitem" + (view === "newcamp" ? " sel" : "");
+  nb.textContent = "+ New campaign"; nb.onclick = newCampaign;
+  div.appendChild(nb);
+  const ib = document.createElement("button"); ib.className = "qitem";
+  ib.textContent = "Import a campaign"; ib.onclick = () => { if (!busy) $("cimport").click(); };
+  div.appendChild(ib);
+  g.appendChild(div);
+}
+
 function renderList() {
   const g = $("groups"); g.innerHTML = "";
+  renderCampList(g);
   const groups = [["Low Rank", q => q.star <= 3], ["High Rank", q => q.star >= 4 && q.star <= 7], ["G Rank", q => q.star >= 11]];
   for (const [name, f] of groups) {
     const qs = D.quests.filter(f).sort((a, b) => a.star - b.star || a.id - b.id);
@@ -607,7 +734,7 @@ function renderList() {
     div.innerHTML = `<h3>${name}</h3>`;
     if (!qs.length) div.innerHTML += `<div class="empty">No quests yet</div>`;
     for (const q of qs) {
-      const b = document.createElement("button"); b.className = "qitem" + (spec && spec.id === q.id ? " sel" : "");
+      const b = document.createElement("button"); b.className = "qitem" + (view === "quest" && !campQ && spec && spec.id === q.id ? " sel" : "");
       b.innerHTML = `<span class="s">${starLabel(q.star)}</span>${esc(q.title || "(no title)")}${q.arena ? " (Arena)" : q.objective === "huntathon" ? " (Hunt-A-Thon)" : ""}<span class="id">${q.id}</span>`;
       b.onclick = () => openQuest(q.id);
       div.appendChild(b);
@@ -618,6 +745,12 @@ function renderList() {
 
 function renderStars() {
   const st = $("stars"); st.innerHTML = "";
+  if (campQ) { // (a campaign quest's rank is its tab)
+    spec.star = campStar(campQ.rank);
+    const b = document.createElement("button"); b.textContent = CRANKS[campQ.rank]; b.className = "on"; st.appendChild(b);
+    $("tabhint").textContent = `Shows in the campaign's ${CRANKS[campQ.rank]} tab, with ${campQ.rank === RANK_EX ? "EX" : rankName(spec.star)} balance.`;
+    return;
+  }
   const add = (lbl) => { const s = document.createElement("span"); s.className = "lbl"; s.textContent = lbl; st.appendChild(s); };
   const btn = (s) => { const b = document.createElement("button"); b.textContent = starLabel(s); b.className = spec.star === s ? "on" : "";
     b.onclick = () => { if ((spec.star === MUSOU) !== (s === MUSOU)) tierReset = true; spec.star = s; changed(true); }; st.appendChild(b); };
@@ -635,6 +768,8 @@ function renderStars() {
 // a mod's monster: its body stays, so it comes in last in Hunt all, one of them or two together (the maker's checkMod)
 function isMod(em) { return !!(monByEm[em] || {}).stays; } // (a mod monster whose body stays)
 function modCount() { return spec.bosses.filter(b => isMod(b.em)).length; }
+const QUEEN_MATE = { 0x45: 0x4c, 0x145: 0x14c }; // Seltas Queen and Desert Seltas Queen: each brings its Seltas
+function queenNeedsPlace() { return spec.bosses.some(b => QUEEN_MATE[b.em] && !spec.bosses.some(o => o.em === QUEEN_MATE[b.em])); }
 function hasPair() { return spec.bosses.some(b => (monByEm[b.em] || {}).extra); } // (an Estrellian and its butterfly)
 function hasStart() { return spec.bosses.some(b => (monByEm[b.em] || {}).atStart); } // (Elzelion, most Frontier monsters)
 function modPair() { return modCount() === 2 && !hasStart() && !hasPair(); } // (two that come in last: together)
@@ -697,8 +832,11 @@ function renderMons() {
     const d = document.createElement("div"); d.className = "mon";
     const tag = multi ? `Monster ${i + 1}` : "Target";
     const warn = [];
-    if (!m.mod && m.ranks && m.ranks.length && !m.ranks.includes(rankOf(spec.star))) warn.push(`The game has no ${rankName(spec.star)} quest with it.`);
+    if (b.em === NAKARKOS && rankOf(spec.star) < 3) warn.push("Nakarkos only works from High Rank (4★) up: in Low Rank it stays at 1 HP and never dies, so this quest can't be saved. Raise the rank or choose another monster.");
+    if (noCarves(m)) warn.push(`No carves at ${rankName(spec.star)}: carving it only gives First-aid Med+.`);
+    else if (!m.mod && m.ranks && m.ranks.length && !m.ranks.includes(rankOf(spec.star))) warn.push(`The game has no ${rankName(spec.star)} quest with it.`);
     if (!monByEm[b.em]) warn.push(`${monName(b.em)} is no longer offered by the maker: choose another monster, or delete this quest.`);
+    if (QUEEN_MATE[b.em]) warn.push(`A ${monName(QUEEN_MATE[b.em])} comes with it, at the same moment and in the same area${multi ? "" : ", and comes back when it falls"}.`);
     if (m.de) warn.push("DE monster: the quest needs MHGU Definitive Edition installed to work.");
     if (m.mod) warn.push(`Needs the ${m.mod} mod and the SDK, for every player.`);
     if (m.atStart && multi) warn.push("It can't be spawned after another monster: a Hunt all with it has 2 monsters, both at once.");
@@ -710,10 +848,12 @@ function renderMons() {
       ? "Ahtal-Neset comes with Ahtal-Ka, as in the game's own Ahtal-Ka quests: the maker adds it, so this quest takes at most 4 monsters. They come in last, together, once the others are down, and the quest is complete when Ahtal-Ka falls."
       : "Ahtal-Neset comes with Ahtal-Ka, as in the game's own Ahtal-Ka quests: the maker adds it.");
     if (b.enraged && !m.mod) warn.push(ENRAGED_NOTE);
+    if (b.frenzy && m.frenzyOK) warn.push("Frenzy: the quest needs MHGU Definitive Edition installed, and every player needs the plugin.");
     d.innerHTML = `
       <div class="head"><span class="tag">${tag}</span><select data-k="em">${monOptions(b.em)}</select>
         ${m.hyperOK ? `<label class="check"><input type="checkbox" data-k="hyper" ${b.hyper ? "checked" : ""}> Hyper</label>` : ""}
         ${m.mod ? "" : `<label class="check" title="${esc(enragedHint(b.em))}"><input type="checkbox" data-k="enraged" ${b.enraged ? "checked" : ""}> Always Enraged</label>`}
+        ${m.frenzyOK && D.de ? `<label class="check">Frenzy <select data-k="frenzy">${[["0", "No"], ["1", "From the start"], ["2", "During the hunt"]].map(o => `<option value="${o[0]}" ${+(b.frenzy || 0) === +o[0] ? "selected" : ""}>${o[1]}</option>`).join("")}</select></label>` : ""}
         ${multi && spec.bosses.length > 2 ? `<button class="btn small" data-rm="1">Remove</button>` : ""}</div>
       ${warn.length ? `<div class="notes">${warn.map(esc).join(" ")}</div>` : ""}
       ${areaField(b)}
@@ -731,12 +871,13 @@ function renderMons() {
     d.querySelectorAll("[data-k]").forEach(el => {
       el.onchange = () => {
         const k = el.dataset.k;
-        if (k === "em") { b.em = +el.value; b.aura = 0; b.hyper = false; if (spec.star === MUSOU) sizeReset = true; changed(true); return; }
+        if (k === "em") { b.em = +el.value; b.aura = 0; b.hyper = false; b.frenzy = 0; if (spec.star === MUSOU) sizeReset = true; changed(true); return; }
         if (k === "hyper") { b.hyper = el.checked; changed(true); return; }
         if (k === "area") { // (its usual area: kept as 0, the usual spawn, as before)
           const st = D.stages.find(s => s.id === spec.stage) || {};
           b.area = +el.value === (st.usual || {})[b.em] ? 0 : +el.value || 0; dirty = true; renderMons(); return;
         }
+        if (k === "frenzy") { b.frenzy = +el.value; dirty = true; renderMons(); return; }
         if (k === "enraged") { b.enraged = el.checked; dirty = true; renderMons(); return; } // (kept for the next monster too)
         if (k === "size") { // (its size table follows the balance again: saving drops it for a size other than 100%)
           b.size = clampInt(el.value, 1, 65535, b.size); dirty = true;
@@ -764,7 +905,7 @@ function renderMons() {
   });
   box.querySelectorAll(".bal").forEach(el => el.disabled = auto);
   $("multirow").style.display = multi ? "" : "none";
-  $("addmon").disabled = spec.bosses.length >= (hasStart() ? 2 : kaIn() || hasPair() ? 4 : 5); // (Ahtal-Neset, a butterfly: a place)
+  $("addmon").disabled = spec.bosses.length >= (hasStart() ? 2 : kaIn() || hasPair() || queenNeedsPlace() ? 4 : 5); // (Ahtal-Neset, a butterfly, a Seltas: a place)
   renderSpawn();
 }
 
@@ -860,9 +1001,16 @@ function areaField(b) {
     <select data-k="area">${areas.map(a => `<option value="${a}"${a === sel ? " selected" : ""}>Area ${a}${own.includes(a) ? " *" : ""}</option>`).join("")}</select></div></div>
     <div class="hint">Where it is when the quest starts. * = an area the game's own quests start it in on this map; in the others it uses another monster's spawn point.</div>`;
 }
+const NO_SMALL = [9, 10, 70, 71]; // the arenas: no small monsters there
+function smallHint() {
+  const no = NO_SMALL.includes(spec.stage) || !!spec.arena;
+  $("small").disabled = no;
+  $("small").closest("label").style.display = no ? "none" : "";
+}
 function renderStages() { // (on another map, the monsters' start areas go back to the usual ones)
   const was = spec.stage;
   renderStageList();
+  smallHint();
   if (spec.stage !== was) spec.bosses.forEach(b => b.area = 0);
 }
 
@@ -879,7 +1027,7 @@ function renderStageList() {
   }
   $("stage").disabled = false;
   const known = knownStages(), all = $("allmaps").checked;
-  const list = D.stages.filter(s => all || known.includes(s.id));
+  const list = D.stages.filter(s => (all || known.includes(s.id)) && !(campQ && s.id === FORTRESS));
   if (!all && !list.length) {
     $("stage").innerHTML = `<option value="">(no map has all of them in the game's quests)</option>`;
     $("stagehint").textContent = "Tick \u201cShow every map\u201d to choose one anyway, or change the monsters.";
@@ -954,14 +1102,14 @@ const sameSub = (a, b) => a && b && a.type === b.type && a.em === b.em && a.coun
 function renderSub() {
   $("subcard").style.display = spec.arena ? "none" : "";
   if (spec.arena) return;
-  const q = { star: spec.star, objective: spec.objective, arena: 0, bosses: spec.bosses }, key = JSON.stringify([q.star, q.objective, q.bosses.map(b => b.em)]);
+  const q = { star: spec.star, objective: spec.objective, arena: 0, stage: spec.stage, bosses: spec.bosses }, key = JSON.stringify([q.star, q.objective, q.bosses.map(b => b.em), q.stage]);
   if (key !== subKey) {
     subKey = key; subOpts = null;
     const seq = ++subSeq;
     api("/api/subquests", q).then(o => {
       if (seq !== subSeq) return;
       subOpts = o;
-      if (spec.sub && !o.some(x => sameSub(x, spec.sub))) { spec.sub = null; dirty = true; setMsg("The subquest no longer fits the monsters, so it was removed.", "err"); renderSupply(); }
+      if (spec.sub && !o.some(x => sameSub(x, spec.sub))) { spec.sub = null; dirty = true; setMsg("The subquest no longer fits the monsters or the map, so it was removed.", "err"); renderSupply(); }
       drawSub();
     }).catch(e => { if (seq === subSeq) { subKey = ""; setMsg(e.message, "err"); } });
   }
@@ -1090,7 +1238,14 @@ $("suppauto").onchange = () => {
 };
 
 function renderAll() {
-  $("qid").textContent = spec.id ? "Quest " + spec.id : "New";
+  $("qid").textContent = !spec.id ? "New" : campQ ? "Campaign" : "Quest " + spec.id; // (a campaign quest's ID in the game depends on its place)
+  $("campbar").style.display = campQ ? "" : "none";
+  if (campQ) {
+    const c = campBy(campQ.slot);
+    $("cbname").textContent = `${c ? c.name : ""} \u00b7 ${CRANKS[campQ.rank]}`;
+    $("cbkind").value = campQ.kind;
+  }
+  document.querySelector('[data-rnd="rank"]').disabled = $("rndex").disabled = !!campQ;
   $("title").value = spec.title; $("client").value = spec.client; $("desc").value = spec.description; descHint();
   renderStars();
   document.querySelectorAll("#objective button").forEach(b => b.className = b.dataset.v === uiObjective() ? "on" : "");
@@ -1103,7 +1258,7 @@ function renderAll() {
   $("z0").value = spec.zako[0]; $("z1").value = spec.zako[1];
   $("surprise").checked = !!spec.surprise;
   document.querySelectorAll(".card .bal").forEach(el => el.disabled = $("auto").checked);
-  $("del").style.display = spec.id ? "" : "none";
+  $("del").style.display = spec.id && view === "quest" ? "" : "none";
   renderRewards();
   renderList();
 }
@@ -1116,7 +1271,7 @@ async function applyAuto(rules) {
   const old = spec.bosses, takeSize = sizeReset || tierReset, enterMusou = tierReset && spec.star === MUSOU;
   sizeReset = tierReset = false;
   if ($("auto").checked) {
-    spec.bosses = a.bosses.map((b, i) => Object.assign(b, old[i] ? { aura: old[i].aura, hyper: !!old[i].hyper && old[i].em === b.em, enraged: !!old[i].enraged, area: old[i].area || 0, size: takeSize ? b.size : old[i].size, restore: old[i].restore } : { aura: 0, hyper: false, enraged: false, area: 0 }));
+    spec.bosses = a.bosses.map((b, i) => Object.assign(b, old[i] ? { aura: old[i].aura, hyper: !!old[i].hyper && old[i].em === b.em, enraged: !!old[i].enraged, frenzy: old[i].em === b.em ? old[i].frenzy || 0 : 0, area: old[i].area || 0, size: takeSize ? b.size : old[i].size, restore: old[i].restore } : { aura: 0, hyper: false, enraged: false, frenzy: 0, area: 0 }));
     spec.fee = a.fee; spec.reward = a.reward; spec.hrp = a.hrp; spec.zako = a.zako;
   } else {
     // the rows the maker doesn't show (other, difficulty, size variation, stamina) follow the balance anyway
@@ -1132,15 +1287,157 @@ async function applyAuto(rules) {
   renderAll(); // (an Arena quest is balanced as any other: the game's own Arena quests give their monsters far lower rows)
 }
 
+// the randomizer: what is ticked in its card
+const pick = a => a[Math.floor(Math.random() * a.length)];
+function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+function randomObjectives(newMonsters) {
+  const cur = newMonsters ? [] : spec.bosses.map(b => monByEm[b.em] || {});
+  const one = cur.some(m => m.fixed), stays = cur.some(m => m.stays);
+  return ["hunt", "capture", "huntathon", "all"].filter(o => !(one && (o === "huntathon" || o === "all"))
+    && !(stays && (o === "huntathon" || o === "all" && kaIn())) && !(o === "capture" && cur.some(m => m.noCapture))
+    && !((o === "huntathon" || o === "all") && cur.some(m => m.em === NAKARKOS))
+    && !(o === "all" && !newMonsters && spec.bosses.length === 1 && cur.some(m => m.atStart || m.extra)));
+}
+
+// the only map a random quest has this monster on (0: any)
+const ownMap = m => (m && (m.fixed || m.ownMap)) || 0;
+const oneMap = bosses => new Set(bosses.map(b => ownMap(monByEm[b.em])).filter(x => x)).size <= 1;
+
+// a DE monster below its own rank: it has no carve tables there, carving only gives First-aid Med+ (the plugin)
+function noCarves(m) { return !!(m.de && m.ranks && m.ranks.length && Math.min(...m.ranks) > rankOf(spec.star)); }
+
+// one quest can have this monster only once (the maker's limits)
+const onceOnly = m => !!(m.mod || m.stays || m.extra || m.atStart || m.fixed || m.em === KA || QUEEN_MATE[m.em]);
+function drawAny(pool, n) { // (repeats allowed)
+  const out = [];
+  for (let t = 0; out.length < n && t < 100; t++) { const m = pick(pool); if (!(onceOnly(m) && out.includes(m))) out.push(m); }
+  return out;
+}
+
+// new monsters for the list; each keeps its place's stats. false: none found
+function randomMonsters(newCount, keepMap) {
+  const old = spec.bosses, obj = spec.objective, all = obj === "all", repeat = all && $("rndrepeat").checked;
+  const base = D.monsters.filter(m => (!m.de || D.de && $("rndde").checked) && (!m.mod || $("rndmod").checked)
+    && !(obj === "capture" && m.noCapture) && !(obj === "huntathon" && (m.fixed || m.stays || m.em === KA)) && !(all && m.fixed)
+    && !(keepMap && ownMap(m) && ownMap(m) !== spec.stage)
+    && !(m.em === NAKARKOS && (all || obj === "huntathon" || rankOf(spec.star) < 3)));
+  // (those of the rank, on the map that stays: else any)
+  const atRank = m => m.mod || !m.ranks || !m.ranks.length || m.ranks.includes(rankOf(spec.star));
+  const onMap = m => !keepMap || !spec.stage || m.mod || (m.stages || []).includes(spec.stage);
+  const pools = [base.filter(m => atRank(m) && onMap(m)), base.filter(onMap), base];
+  for (const pool of pools) {
+    for (let t = 0; t < 300; t++) {
+      const n = !all ? 1 : newCount ? 2 + Math.floor(Math.random() * 4) : Math.max(old.length, 2);
+      if (!pool.length || !repeat && pool.length < n) break;
+      const picked = repeat ? drawAny(pool, n) : shuffle(pool).slice(0, n);
+      if (picked.length < n) continue;
+      spec.bosses = picked.map((m, i) => Object.assign({}, old[i] || old[0],
+        { em: m.em, sub: 0, aura: 0, hyper: false, frenzy: 0, area: 0, restore: obj === "huntathon" ? MAX_RESTORE : 1 }));
+      if (!all || oneMap(spec.bosses) && spec.bosses.every(b => fitsAll(monByEm[b.em], b.em)) && n <= (hasStart() ? 2 : kaIn() || hasPair() || queenNeedsPlace() ? 4 : 5)) return true;
+    }
+  }
+  spec.bosses = old;
+  return false;
+}
+
+// a random Hunt-A-Thon gets 3 Farcasters in the box (a slot each): some maps have no way back to camp
+const FARCASTER = 77;
+async function addFarcasters() {
+  const groups = JSON.parse(JSON.stringify(spec.supply || await api("/api/supply", spec)));
+  let g = groups.find(x => x.label === 0);
+  if (!g) groups.unshift(g = { label: 0, items: [] });
+  for (let have = g.items.filter(e => e.item === FARCASTER).reduce((n, e) => n + e.count, 0); have < 3; have++)
+    g.items.push({ item: FARCASTER, count: 1 });
+  spec.supply = groups;
+}
+
+async function randomize(what) {
+  const want = k => what.includes(k), notes = [];
+  readForm();
+  document.querySelectorAll(".rndbtn").forEach(b => b.disabled = true);
+  try {
+    const before = JSON.stringify([spec.star, spec.objective, spec.bosses.map(b => b.em)]), first = spec.bosses[0].em;
+    if (want("rank") && !campQ) {
+      const stars = [1, 2, 3, 4, 5, 6, 7, 11, 12, 13, 14].concat($("rndex").checked ? [116, MUSOU] : []);
+      const s = pick(stars);
+      if ((spec.star === MUSOU) !== (s === MUSOU) && $("auto").checked) tierReset = true; // (Balance off: your stats stay)
+      spec.star = s;
+    }
+    if (want("objective")) {
+      if (spec.arena) notes.push("an Arena quest keeps its objective");
+      else {
+        const o = pick(randomObjectives(want("monsters")));
+        if (o === "huntathon" && spec.objective !== "huntathon") { spec.bosses[0].restore = MAX_RESTORE; spec.kills = spec.kills || 2; }
+        spec.objective = o;
+      }
+    }
+    if (want("monsters")) {
+      if (!randomMonsters(want("count"), !want("map"))) notes.push("no monsters fit, so they were kept");
+    }
+    shapeBosses(); // (the list as long as the objective takes)
+    if (spec.bosses[0].em !== first) { spec.rewardFrom = 0; if (spec.star === MUSOU && $("auto").checked) sizeReset = true; }
+
+    if (want("map")) {
+      const fixed = spec.bosses.map(b => ownMap(monByEm[b.em])).find(f => f);
+      const only = new Set(D.monsters.map(m => m.fixed).filter(f => f)); // (the one-monster maps)
+      const stage = fixed || pick(D.stages.filter(s => !only.has(s.id))).id;
+      if (stage !== spec.stage) spec.bosses.forEach(b => b.area = 0);
+      spec.stage = stage;
+    }
+    $("allmaps").checked = !!spec.stage && !knownStages().includes(spec.stage); // (its map kept, in the list or not)
+    if (want("start")) spec.start = pick([0, 1]);
+    if (want("areas")) {
+      const st = D.stages.find(s => s.id === spec.stage) || {}, areas = st.areas || [];
+      spec.bosses.forEach(b => {
+        const a = areas.length < 2 ? 0 : pick(areas);
+        b.area = a === (st.usual || {})[b.em] ? 0 : a;
+      });
+    }
+
+    dirty = true;
+    const changedQuest = JSON.stringify([spec.star, spec.objective, spec.bosses.map(b => b.em)]) !== before;
+    if (want("sub") && !spec.arena) {
+      const q = { star: spec.star, objective: spec.objective, arena: 0, stage: spec.stage, bosses: spec.bosses };
+      const opts = await api("/api/subquests", q);
+      const o = opts.length ? pick(opts) : null;
+      if (!o) notes.push("these monsters have no subquest");
+      spec.sub = o ? { type: o.type, em: o.em, count: o.count, money: o.money, points: o.points, hrp: o.hrp } : null;
+      subOpts = opts; subKey = JSON.stringify([q.star, q.objective, q.bosses.map(b => b.em), q.stage]); subSeq++;
+    }
+    setMsg("Randomized. Press Save to keep it." + (notes.length ? "\nNote: " + notes.join("; ") : ""), "ok");
+    if (changedQuest) await applyAuto(false); else renderAll();
+    if (spec.objective === "huntathon" && !spec.arena) { await addFarcasters(); renderSupply(); }
+  } catch (e) { setMsg(e.message, "err"); }
+  document.querySelectorAll(".rndbtn").forEach(b => b.disabled = false);
+}
+
+function wireRandom() {
+  const boxes = [...document.querySelectorAll("[data-rnd]")];
+  $("rndall").onchange = () => { boxes.forEach(x => x.checked = $("rndall").checked); sync(); };
+  const box = k => boxes.find(x => x.dataset.rnd === k), sync = () => { box("count").disabled = !box("monsters").checked; };
+  boxes.forEach(x => x.onchange = () => { $("rndall").checked = boxes.every(y => y.checked); sync(); });
+  $("rnddebox").style.display = D.de ? "" : "none";
+  $("rndmodbox").style.display = D.monsters.some(m => m.mod) ? "" : "none";
+  $("rndgo").onclick = () => {
+    const what = boxes.filter(x => x.checked).map(x => x.dataset.rnd);
+    if (!what.length) { setMsg("Tick something to randomize.", "err"); return; }
+    randomize(what);
+  };
+}
+
 // a change of rank, objective or monsters: the balance follows (with Auto on), the map list too
-function changed(rules) {
-  dirty = true;
+function shapeBosses() {
   if (spec.objective === "all") {
     while (spec.bosses.length < 2) spec.bosses.push(spec.bosses[0].em === KA ? blankBoss(nextMonster()) : isMod(spec.bosses[0].em) ? blankBoss(nextMonster()) : Object.assign({}, spec.bosses[0]));
     kaToEnd();
   }
   else spec.bosses = spec.bosses.slice(0, 1);
   if (spec.objective !== "huntathon") spec.bosses.forEach(b => b.restore = 1); // (restore is a Hunt-A-Thon's)
+}
+function changed(rules) {
+  dirty = true;
+  shapeBosses();
   renderAll();
   applyAuto(rules).catch(e => setMsg(e.message, "err"));
 }
@@ -1153,13 +1450,17 @@ function nextMonster() {
   return next.em;
 }
 
-function blankBoss(em) { return { em, sub: 0, aura: 0, hyper: false, enraged: false, area: 0, restore: 1, hp: 20, atk: 20, oth: 15, diff: 2, size: 100, sizeTbl: 2, stam: 1 }; }
+function blankBoss(em) { return { em, sub: 0, aura: 0, hyper: false, enraged: false, frenzy: 0, area: 0, restore: 1, hp: 20, atk: 20, oth: 15, diff: 0, size: 100, sizeTbl: 2, stam: 1 }; }
 
-function newQuest() {
-  if (dirty && !confirm("Leave this quest without saving?")) return;
+function leaveOK() { return !(view === "quest" && dirty) || confirm("Leave this quest without saving?"); }
+
+function newQuest(camp) { // (camp: a new quest for that campaign's rank)
+  if (!leaveOK()) return;
+  campQ = camp || null;
+  showView("quest");
   origStar = 0;
   const first = D.monsters.find(m => !m.de && !m.mod && m.ranks.includes(1) && m.stages.length) || D.monsters[0];
-  spec = { id: 0, star: 1, objective: "hunt", spawn: 0, stage: 0, start: 0, minutes: 50, carts: 3, requirement: 0, requirement2: 0,
+  spec = { id: 0, star: campQ ? campStar(campQ.rank) : 1, objective: "hunt", spawn: 0, stage: 0, start: 0, minutes: 50, carts: 3, requirement: 0, requirement2: 0,
     fee: 0, reward: 0, hrp: 0, bosses: [blankBoss(first.em)], small: true, zako: [0, 0, 0], title: "", client: "",
     description: "", rewardFrom: 0, arena: 0, loadout: null, kills: 2, surprise: false, supply: null, sub: null };
   subKey = "";
@@ -1170,10 +1471,12 @@ function newQuest() {
   dirty = false;
 }
 
-async function openQuest(id) {
-  if (dirty && !confirm("Leave this quest without saving?")) return;
+async function openQuest(id, camp) {
+  if (!leaveOK()) return;
   try {
     spec = await api("/api/quest?id=" + id);
+    campQ = camp || null;
+    showView("quest");
     origStar = spec.star;
     spec.rewardFrom = spec.rewardFrom || 0;
     spec.arena = spec.arena || 0;
@@ -1212,29 +1515,314 @@ async function save() {
   if (!spec.stage) { setMsg("Choose a map.", "err"); return; }
   $("save").disabled = true;
   try {
-    const r = await api("/api/save", spec);
+    const q = campQ;
+    const r = q ? await api("/api/camp/save", { slot: q.slot, rank: q.rank, kind: q.kind, spec }) : await api("/api/save", spec);
     spec.id = r.id; spec.description = r.description; if (r.reward !== undefined) spec.reward = r.reward;
-    D.quests = r.quests;
+    if (q) D.campaigns = r.campaigns; else D.quests = r.quests;
     dirty = false;
     renderAll();
-    setMsg(`Saved as quest ${r.id} (${rankName(spec.star)}, ${starLabel(spec.star)}). Restart the game to see changes.` +
-      (r.notes && r.notes.length ? "\nNote: " + r.notes.join("; ") : ""), "ok");
+    const where = q ? `Saved in ${(campBy(q.slot) || {}).name}, ${CRANKS[q.rank]}` : `Saved as quest ${r.id} (${rankName(spec.star)}, ${starLabel(spec.star)})`;
+    setMsg(`${where}. Restart the game to see changes.` +
+      (r.notes && r.notes.length ? "\nNote: " + r.notes.join("; ") : "") + (r.warning ? "\n" + r.warning : ""), r.warning ? "err" : "ok");
   } catch (e) { setMsg("Not saved: " + e.message, "err"); }
   $("save").disabled = false;
 }
 
 async function del() {
+  const q = campQ;
+  if (q) {
+    if (!spec.id || !confirm(`Remove \u201c${spec.title}\u201d from the campaign? Its files are deleted.`)) return;
+    try {
+      const r = await api("/api/camp/remove", { slot: q.slot, id: spec.id });
+      D.campaigns = r.campaigns;
+      dirty = false;
+      openCampaign(q.slot, q.rank);
+      campMsg(r, "Quest removed.");
+    } catch (e) { setMsg(e.message, "err"); }
+    return;
+  }
   if (!spec.id || !confirm(`Delete quest ${spec.id} \u201c${spec.title}\u201d? Its files are removed from the mod folder.`)) return;
   try {
     const r = await api("/api/delete", { id: spec.id });
     D.quests = r.quests; dirty = false;
-    setMsg(`Quest ${spec.id} deleted.`, "ok");
+    const id = spec.id;
     newQuest();
+    setMsg(r.warning || `Quest ${id} deleted.`, r.warning ? "err" : "ok");
   } catch (e) { setMsg(e.message, "err"); }
 }
 
+// ---- campaigns: chains of quests of their own (the maker's campaign.go)
+const CRANKS = ["HR1", "HR2", "HR3", "HR4", "HR5", "HR6", "HR7", "G1", "G2", "G3", "G4", "EX"];
+const RANK_EX = 11;
+const FORTRESS = 26;
+const KINDS = ["Quest", "Key Quest", "Urgent Quest"];
+let reveal = -1;            // the campaign whose hidden details are shown
+const bans = { mon: [], map: [], type: [] };
+function campStar(r) { return r === RANK_EX ? 116 : r < 7 ? r + 1 : 11 + r - 7; }
+function campBy(slot) { return (D.campaigns || []).find(c => c.slot === slot); }
+function campSize(c) { return c.ranks.reduce((n, r) => n + r.length, 0); }
+const OBJNAMES = { hunt: "Hunt", capture: "Capture", huntathon: "Hunt-A-Thon", all: "Hunt all" };
+
+function showView(v) {
+  view = v;
+  $("editor").style.display = v === "quest" ? "" : "none";
+  $("campview").style.display = v === "camp" ? "" : "none";
+  $("newcamp").style.display = v === "newcamp" ? "" : "none";
+  $("save").style.display = v === "quest" ? "" : "none";
+  if (v !== "quest") $("del").style.display = "none";
+}
+
+function openCampaign(slot, rank) {
+  if (busy || !leaveOK()) return;
+  dirty = false; campQ = null;
+  if (slot !== curCamp) { curRank = 0; reveal = -1; }
+  curCamp = slot; if (rank !== undefined) curRank = rank;
+  setMsg("");
+  showView("camp");
+  renderCamp(); renderList();
+}
+
+function renderCamp() {
+  const c = campBy(curCamp), el = $("campview");
+  if (!c) { el.innerHTML = ""; newQuest(); return; }
+  const rank = c.ranks[curRank];
+  const hides = c.hideKeys || c.surprise, blind = hides && reveal !== c.slot;
+  const hasUrgent = rank.some(q => q.kind === 2);
+  let h = `<div class="card"><h2>Campaign</h2>
+    <div class="row" style="align-items:flex-end">
+      <div class="field" style="max-width:360px;margin:0"><label for="cren">Name</label><input type="text" id="cren" maxlength="24" value="${esc(c.name)}"></div>
+      <div style="flex:0 0 auto"><button class="btn" data-a="rename">Rename</button></div>
+      <div style="margin-left:auto;flex:0 0 auto"><button class="btn" data-a="export" title="Save it as a .zip file to share">Export</button></div>
+      <div style="flex:0 0 auto"><button class="btn danger" data-a="delcamp">Delete campaign</button></div>
+    </div>
+    <div class="notes">${c.active ? `\u25b6 This is the campaign in the game. <button class="btn small" data-a="stop">Turn off</button>`
+      : `${D.campaigns.some(x => x.active) ? "The game shows another campaign." : "No campaign is on: the game has no Campaign entry."} <button class="btn small primary" data-a="play">Play this campaign</button>`}</div>
+    <div class="hint">In the game: Hub counter, Campaign. A rank opens once the ranks before it are passed; its Urgent Quest appears once its Key Quests are cleared, and clearing the Urgent passes the rank. A rank without quests is skipped. Only the campaign you play is in the game, on quest IDs kept for campaigns: hunting online, everyone needs the same one on. Progress is kept per hunter and per campaign, also while it is off. Restart the game to see changes.</div>
+    <div class="picks" style="margin-bottom:0">
+      <label class="check"><input type="checkbox" id="vhidekeys"${c.hideKeys ? " checked" : ""}> Hide Key Quests</label>
+      <label class="check"><input type="checkbox" id="vsurprise"${c.surprise ? " checked" : ""}> Surprise quests</label>
+    </div>
+    ${hides ? `<div class="notes">${blind ? "This campaign has hidden details." : "Showing the hidden details."} <button class="btn small" data-a="reveal">${blind ? "Show them (spoilers)" : "Hide them again"}</button></div>` : ""}
+  </div>
+  <div class="card"><div class="seg ranks">` +
+    CRANKS.map((n, r) => `<button data-rank="${r}" class="${r === curRank ? "on" : ""}">${n} (${c.ranks[r].length})</button>`).join("") + `</div>`;
+  for (const q of rank) {
+    const what = q.missing ? "Its files are missing." : [q.arena ? "Arena" : OBJNAMES[q.objective] || "", q.monsters.map(monName).join(", "), stageName(q.stage)].filter(x => x).join(" \u00b7 ");
+    const title = blind && c.surprise ? q.shown || "Quest" : q.title || "(no title)";
+    const about = blind && c.surprise ? (q.missing ? "Its files are missing." : "Hidden") : what;
+    if (blind) { // (as the hunter sees it: nothing to change)
+      h += `<div class="cq blind"><span class="tag">${q.kind === 2 ? "Urgent Quest" : c.hideKeys ? "Quest" : KINDS[q.kind]}</span>
+        <div><div class="t">${esc(title)}</div><div class="d">${esc(about)}</div></div></div>`;
+      continue;
+    }
+    h += `<div class="cq${q.kind === 1 ? " key" : q.kind === 2 ? " urgent" : ""}">
+      <select data-kind="${q.id}" aria-label="Part in the rank">${KINDS.map((t, k) => `<option value="${k}"${k === q.kind ? " selected" : ""}>${t}</option>`).join("")}</select>
+      <div><div class="t">${esc(title)}</div><div class="d">${esc(about)}${c.surprise && q.shown ? ` \u00b7 shows as ${esc(q.shown)}` : ""}</div></div>
+      <div><button class="btn small" data-edit="${q.id}"${q.missing ? " disabled" : ""}>Edit</button> <button class="btn small danger" data-remove="${q.id}">Remove</button></div>
+    </div>`;
+  }
+  if (!rank.length) h += `<div class="empty" style="padding-left:0">No quests in ${CRANKS[curRank]} yet.</div>`;
+  else if (!hasUrgent) h += `<div class="notes">No Urgent Quest${blind && c.hideKeys ? "." : rank.some(q => q.kind === 1) ? ": clearing the Key Quests passes this rank." : ": with no Key Quests either, the next rank is open right away."}</div>`;
+  h += `<div style="margin-top:12px"><button class="btn primary" data-a="add"${rank.length >= 20 ? " disabled" : ""}>+ Add a quest to ${CRANKS[curRank]}</button></div></div>`;
+  el.innerHTML = h;
+}
+
+// the message after a campaign request: what couldn't be put into the game comes first
+function campMsg(r, msg) { setMsg(r.warning ? r.warning : msg || "", r.warning ? "err" : msg ? "ok" : ""); }
+
+// a campaign request, then the campaign shown as it is now
+async function campDo(path, body, msg) {
+  try {
+    const r = await api(path, body);
+    D.campaigns = r.campaigns;
+    renderCamp(); renderList();
+    campMsg(r, msg);
+  } catch (e) { setMsg(e.message, "err"); renderCamp(); }
+}
+
+function onCampClick(e) {
+  const b = e.target.closest("button"), c = campBy(curCamp);
+  if (!b || !c) return;
+  const rank = c.ranks[curRank];
+  if (b.dataset.rank !== undefined) { curRank = +b.dataset.rank; renderCamp(); return; }
+  if (b.dataset.edit) {
+    const q = rank.find(q => q.id === +b.dataset.edit);
+    if (q) openQuest(q.id, { slot: c.slot, rank: curRank, kind: q.kind });
+    return;
+  }
+  if (b.dataset.remove) {
+    const q = rank.find(q => q.id === +b.dataset.remove);
+    if (q && confirm(`Remove \u201c${q.title}\u201d from the campaign? Its files are deleted.`)) campDo("/api/camp/remove", { slot: c.slot, id: q.id }, "Quest removed.");
+    return;
+  }
+  switch (b.dataset.a) {
+    case "add": newQuest({ slot: c.slot, rank: curRank, kind: 0 }); break;
+    case "reveal": reveal = reveal === c.slot ? -1 : c.slot; renderCamp(); break;
+    case "play": campDo("/api/camp/play", { slot: c.slot }, `The game now shows \u201c${c.name}\u201d. Restart the game to see it.`); break;
+    case "stop": campDo("/api/camp/stop", {}, "Turned off: no campaign in the game until you play one (your progress is kept). Restart the game to see it."); break;
+    case "export": {
+      const a = document.createElement("a");
+      a.href = `/api/camp/export?slot=${c.slot}&t=${encodeURIComponent(TOKEN)}`;
+      fetch(a.href).then(async r => {
+        if (!r.ok) throw new Error((await r.json()).error || r.statusText);
+        const name = decodeURIComponent((/filename\*?=(?:utf-8'')?"?([^";]+)"?/i.exec(r.headers.get("Content-Disposition") || "") || [0, "campaign.zip"])[1]);
+        a.href = URL.createObjectURL(await r.blob()); a.download = name;
+        document.body.appendChild(a); a.click(); a.remove();
+        setMsg(`Exported as ${name}, in your browser's downloads.`, "ok");
+      }).catch(e => setMsg(e.message, "err"));
+      break;
+    }
+    case "rename": campDo("/api/camp/rename", { slot: c.slot, name: $("cren").value }, "Renamed."); break;
+    case "delcamp":
+      if (!confirm(`Delete the campaign \u201c${c.name}\u201d and its ${plural(campSize(c))}? The files are removed from the mod folder.`)) return;
+      api("/api/camp/delete", { slot: c.slot }).then(r => { D.campaigns = r.campaigns; curCamp = -1; newQuest(); campMsg(r, "Campaign deleted."); })
+        .catch(e => setMsg(e.message, "err"));
+  }
+}
+
+function onCampChange(e) {
+  const t = e.target;
+  if (t.id === "vhidekeys" || t.id === "vsurprise") {
+    const hideKeys = $("vhidekeys").checked, surprise = $("vsurprise").checked;
+    $("vhidekeys").disabled = $("vsurprise").disabled = true;
+    reveal = -1;
+    setMsg("Updating the quests...");
+    campDo("/api/camp/options", { slot: curCamp, hideKeys, surprise }, "Saved. Restart the game to see changes.");
+    return;
+  }
+  if (t.dataset.kind) campDo("/api/camp/kind", { slot: curCamp, id: +t.dataset.kind, kind: +t.value });
+}
+
+// ---- a new campaign
+function segValue(id) { return document.querySelector(`#${id} button.on`).dataset.v; }
+function segPick(id, v) { document.querySelectorAll(`#${id} button`).forEach(b => b.className = b.dataset.v === v ? "on" : ""); }
+const MODEHINT = {
+  balanced: "Each rank only has monsters and maps the game has at that rank or below (Low Rank: HR1 to HR3; High Rank: HR4 to HR7; G Rank: G1 to G4 and EX). Hyper only from HR4.",
+  chaotic: "Any monster and map in any rank. The monsters' own limits still apply.",
+};
+
+function newCampaign() {
+  if (busy || !leaveOK()) return;
+  dirty = false; campQ = null;
+  setMsg("");
+  showView("newcamp");
+  $("cname").value = "";
+  renderNewCamp(); renderList();
+  $("cname").focus();
+}
+
+function renderNewCamp() {
+  $("crandom").style.display = segValue("ckind") === "random" ? "" : "none";
+  $("cmodehint").textContent = MODEHINT[segValue("cmode")];
+  $("cdebox").style.display = D.de ? "" : "none";
+  $("cmodbox").style.display = D.monsters.some(m => m.mod) ? "" : "none";
+  for (const k of ["enraged", "hyper", "frenzy"]) $(`c${k}w`).style.visibility = $(`c${k}`).checked ? "" : "hidden";
+  const list = (kind, sel, chips, what, all, name) => {
+    $(sel).innerHTML = `<option value="">Ban ${what}...</option>` + all.filter(v => !bans[kind].includes(v)).map(v => `<option value="${v}">${esc(name(v))}</option>`).join("");
+    $(chips).innerHTML = bans[kind].map(v => `<span class="chip">${esc(name(v))}<button data-unban="${kind}" data-v="${v}" title="Allow again">\u00d7</button></span>`).join("");
+  };
+  list("mon", "banmon", "banmons", "a monster", D.monsters.map(m => m.em), monName);
+  list("map", "banmap", "banmaps", "a map", D.stages.map(s => s.id), stageName);
+  list("type", "bantype", "bantypes", "a quest type", ["hunt", "capture", "huntathon", "all"], t => OBJNAMES[t]);
+}
+
+function readRandom() {
+  const n = (id, lo, hi, keep) => { const v = clampInt($(id).value, lo, hi, keep); $(id).value = v; return v; };
+  const qmin = n("qmin", 1, 20, 20), qmax = Math.max(qmin, n("qmax", 1, 20, 20));
+  const kmin = n("kmin", 0, 19, 7), kmax = Math.max(kmin, n("kmax", 0, 19, 7));
+  $("qmax").value = qmax; $("kmax").value = kmax;
+  return { quests: [qmin, qmax], keys: [kmin, kmax], ex: $("cex").checked, balanced: segValue("cmode") === "balanced", hardUrgent: $("chard").checked,
+    enraged: $("cenraged").checked, hyper: $("chyper").checked, frenzy: $("cfrenzy").checked, de: $("cde").checked, mods: $("cmods").checked,
+    enragedPct: n("cenragedp", 1, 100, 25), hyperPct: n("chyperp", 1, 100, 25), frenzyPct: n("cfrenzyp", 1, 100, 25),
+    banMonsters: bans.mon, banMaps: bans.map, banTypes: bans.type, repeat: $("crepeat").checked };
+}
+
+async function makeCampaign() {
+  const name = $("cname").value.trim();
+  if (!name) { setMsg("The campaign needs a name.", "err"); $("cname").focus(); return; }
+  const random = segValue("ckind") === "random" ? readRandom() : null;
+  busy = true; $("cmake").disabled = true;
+  let slot = null;
+  try {
+    const r = await api("/api/camp/new", { name, random, hideKeys: $("chidekeys").checked, surprise: $("csurprise").checked });
+    slot = r.slot; D.campaigns = r.campaigns; reveal = -1;
+    if (random) {
+      const ranks = random.ex ? CRANKS.length : RANK_EX;
+      for (let rank = 0; rank < ranks; rank++) {
+        setMsg(`Making the quests of ${CRANKS[rank]}... (${rank + 1} of ${ranks})`);
+        D.campaigns = (await api("/api/camp/fill", { slot, rank, random })).campaigns;
+      }
+      setMsg("Putting it into the game...");
+      const p = await api("/api/camp/play", { slot });
+      D.campaigns = p.campaigns;
+      r.warning = p.warning;
+    }
+    busy = false;
+    openCampaign(slot, 0);
+    const c = campBy(slot);
+    campMsg(r, random ? `Campaign \u201c${c.name}\u201d made: ${plural(campSize(c))}. Restart the game to see it.`
+      : `Campaign \u201c${c.name}\u201d made: add its quests.`);
+  } catch (e) {
+    setMsg(e.message, "err");
+    if (slot !== null && random) { // (all of it or none)
+      try { D.campaigns = (await api("/api/camp/delete", { slot })).campaigns; } catch (_) {}
+      renderList();
+    }
+  }
+  busy = false; $("cmake").disabled = false;
+}
+
+async function importCampaign(file, replace) {
+  if (busy || !leaveOK()) return;
+  dirty = false;
+  busy = true;
+  setMsg("Importing the campaign...");
+  try {
+    const data = await new Promise((ok, no) => {
+      const f = new FileReader(); f.onload = () => ok(String(f.result).split(",")[1] || ""); f.onerror = () => no(new Error("the file could not be read")); f.readAsDataURL(file);
+    });
+    const r = await api("/api/camp/import", { data, replace: !!replace });
+    D.campaigns = r.campaigns;
+    busy = false;
+    if (r.conflict) {
+      setMsg("");
+      if (confirm(`A campaign \u201c${r.conflict}\u201d is there already. Replace it with the imported one? Your progress is kept for the quests that are the same.`)) return importCampaign(file, true);
+      renderList(); return;
+    }
+    reveal = -1; curCamp = -1; campQ = null;
+    openCampaign(r.slot, 0);
+    const c = campBy(r.slot);
+    campMsg(r, `Campaign \u201c${c.name}\u201d imported: it's the one the game shows now. Restart the game to see it.`);
+  } catch (e) { setMsg(e.message, "err"); }
+  busy = false;
+}
+
+function wireCampaigns() {
+  $("cimport").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) importCampaign(f); };
+  $("campview").addEventListener("click", onCampClick);
+  $("campview").addEventListener("change", onCampChange);
+  $("cbkind").onchange = () => { if (campQ) { campQ.kind = +$("cbkind").value; dirty = true; } };
+  $("cbback").onclick = () => { if (campQ) openCampaign(campQ.slot, campQ.rank); };
+  for (const id of ["ckind", "cmode"])
+    $(id).addEventListener("click", e => { const b = e.target.closest("button"); if (b) { segPick(id, b.dataset.v); renderNewCamp(); } });
+  $("newcamp").addEventListener("change", e => {
+    const kind = { banmon: "mon", banmap: "map", bantype: "type" }[e.target.id];
+    if (kind && e.target.value !== "") { bans[kind].push(kind === "type" ? e.target.value : +e.target.value); renderNewCamp(); }
+    else if (["cenraged", "chyper", "cfrenzy"].includes(e.target.id)) renderNewCamp();
+  });
+  $("newcamp").addEventListener("click", e => {
+    const b = e.target.closest("button[data-unban]");
+    if (!b) return;
+    const kind = b.dataset.unban, v = kind === "type" ? b.dataset.v : +b.dataset.v;
+    bans[kind] = bans[kind].filter(x => x !== v);
+    renderNewCamp();
+  });
+  $("cmake").onclick = makeCampaign;
+}
+
 function wire() {
-  $("newq").onclick = newQuest;
+  $("newq").onclick = () => newQuest();
+  wireCampaigns();
   $("save").onclick = save;
   $("del").onclick = del;
   $("title").oninput = () => { spec.title = $("title").value; dirty = true; };
@@ -1247,7 +1835,7 @@ function wire() {
     if (b.dataset.v === "huntathon" && one) { setMsg(`${one.name} can't be a Hunt-A-Thon monster.`, "err"); return; }
     const modded = spec.bosses.map(x => monByEm[x.em]).find(m => m && m.stays);
     if (b.dataset.v === "huntathon" && modded) { setMsg(`${modded.name} can't be a Hunt-A-Thon monster: its body stays.`, "err"); return; }
-    if (b.dataset.v === "all" && modded && kaIn()) { setMsg("A mod monster and Ahtal-Ka can't be in the same quest.", "err"); return; }
+    if (b.dataset.v === "all" && modded && kaIn()) { setMsg("Ahtal-Ka can't be in a quest with a monster whose body stays.", "err"); return; }
     if (b.dataset.v === "arena") {
       if (spec.arena) return;
       if (D.arenaError || D.gearError) { setMsg(D.arenaError || D.gearError, "err"); return; }
@@ -1266,7 +1854,7 @@ function wire() {
   $("setedit").addEventListener("change", onSetChange);
   $("grades").addEventListener("change", onGrade);
   $("settabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { curSet = +b.dataset.set; renderArenaCard(); } });
-  $("stage").onchange = () => { spec.stage = +$("stage").value; dirty = true; spec.bosses.forEach(b => b.area = 0); renderStages(); renderMons(); };
+  $("stage").onchange = () => { spec.stage = +$("stage").value; dirty = true; spec.bosses.forEach(b => b.area = 0); renderStages(); renderMons(); renderSub(); };
   $("allmaps").onchange = () => { renderStages(); renderMons(); };
   $("auto").onchange = () => { if ($("auto").checked) changed(false); else renderAll(); };
   ["start", "small", "minutes", "carts", "req", "req2", "fee", "reward", "hrp", "z0", "z1", "rewardfrom"].forEach(id =>
@@ -1275,7 +1863,7 @@ function wire() {
   $("reward").addEventListener("input", rewardHint);
   // the faint count sets the reward's step: with Balance on, the balanced reward follows it
   $("carts").addEventListener("change", () => { if ($("auto").checked) applyAuto(false).catch(e => setMsg(e.message, "err")); else rewardHint(); });
-  window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+  window.addEventListener("beforeunload", e => { if (dirty || busy) { e.preventDefault(); e.returnValue = ""; } });
 }
 
 async function start() {
@@ -1286,16 +1874,17 @@ async function start() {
   $("ver").textContent = "v" + D.version;
   $("info").textContent = `${D.monsters.length} monsters, ${D.stages.length} maps, from ${D.gameQuests} of the game's quests` + (D.de ? ` (with ${D.de})` : "") +
     ` \u00b7 mod monsters: ${D.monsters.filter(m => m.mod).map(m => m.name).join(", ") || "none found"}`;
-  $("where").innerHTML = `Quests are saved in <code>${esc(D.out)}</code>.<br>Game files: <code>${esc(D.game)}</code>` +
+  $("where").innerHTML = `Quests are saved in <code>${esc(D.out)}</code>, campaigns in <code>${esc(D.store)}</code>.<br>Game files: <code>${esc(D.game)}</code>` +
     (D.de ? `<br>DE: <code>${esc(D.de)}</code>` : "<br>DE was not found: only the game's own monsters are listed.");
   newQuest();
-  if (D.moveError) setMsg(D.moveError, "err");
-  else {
-    const parts = [];
+  wireRandom();
+  {
+    const parts = [D.moveError, D.campaignError].filter(x => x), bad = parts.length > 0;
     if (D.restored && D.restored.length) parts.push(`${D.restored.length} quest(s) had missing files, now restored (without them the game hangs while loading): ` + D.restored.join(", "));
+    if (D.campMoved && D.campMoved.length) parts.push("Campaigns are now kept in the mod's campaigns folder, and the one you play is copied into the game. " + D.campMoved.join(", ") + ". Everyone who plays online needs this version.");
     if (D.moved && D.moved.length) parts.push(`${D.moved.length} quest(s) moved to new IDs, which can be played online without the mod: ` + D.moved.join(", "));
     if (D.fixed && D.fixed.length) parts.push(`${D.fixed.length} quest(s) had one faint too many (the game adds one unless the reward is a multiple of 100 z per faint); their reward was rounded: ` + D.fixed.join(", "));
-    if (parts.length) setMsg(parts.join("\n"), "ok");
+    if (parts.length) setMsg(parts.join("\n"), bad ? "err" : "ok");
   }
   const es = new EventSource("/api/events?t=" + TOKEN);
   es.onerror = () => {};

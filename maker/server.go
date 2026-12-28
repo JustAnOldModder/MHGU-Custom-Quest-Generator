@@ -22,24 +22,25 @@ import (
 //go:embed ui.html
 var uiHTML string
 
-const version = "1.6"
+const version = "1.7"
 
 type App struct {
-	in       *Install
-	ix       *Index
-	names    *Names
-	cat      *Catalog
-	mk       *Maker
-	token    string
-	mu       sync.Mutex // one change at a time
-	moved    []string   // quests moved to their event IDs at start
-	restored []string   // quests whose missing loose files were written back at start
-	moveErr  string
-	fixed    []string  // quests whose reward was rounded at start (one faint too many otherwise)
-	conns    int       // open event streams (the page holds one while it is open)
-	ever     bool      // a page has connected
-	zero     time.Time // when the last stream closed
-	smu      sync.Mutex
+	in        *Install
+	ix        *Index
+	names     *Names
+	cat       *Catalog
+	mk        *Maker
+	token     string
+	mu        sync.Mutex // one change at a time
+	moved     []string   // quests moved to their event IDs at start
+	campMoved []string   // an earlier version's campaigns taken into the campaigns folder
+	restored  []string   // quests whose missing loose files were written back at start
+	moveErr   string
+	fixed     []string  // quests whose reward was rounded at start (one faint too many otherwise)
+	conns     int       // open event streams (the page holds one while it is open)
+	ever      bool      // a page has connected
+	zero      time.Time // when the last stream closed
+	smu       sync.Mutex
 }
 
 type QuestItem struct {
@@ -109,9 +110,15 @@ func (a *App) init() map[string]any {
 	if a.mk.gearErr != nil {
 		gearErr = "The loadout editor needs the game's gear tables: " + a.mk.gearErr.Error()
 	}
+	camps, err := a.mk.campaignViews()
+	campErr := ""
+	if err != nil {
+		campErr = "The campaigns could not be read: " + err.Error()
+	}
 	return map[string]any{"monsters": mons, "stages": a.cat.Stages, "requirements": req, "quests": a.mine(),
-		"spawn": spawnSplits(), "nando": nando, "game": a.in.GameDir, "de": de, "out": a.in.OutDir,
-		"gameQuests": len(a.ix.Quests), "version": version, "moved": a.moved, "restored": a.restored, "moveError": a.moveErr,
+		"campaigns": camps, "campaignError": campErr,
+		"spawn": spawnSplits(), "nando": nando, "game": a.in.GameDir, "de": de, "out": a.in.OutDir, "store": a.in.StoreDir,
+		"gameQuests": len(a.ix.Quests), "version": version, "moved": a.moved, "campMoved": a.campMoved, "restored": a.restored, "moveError": a.moveErr,
 		"fixed": a.fixed, "arenaStages": a.mk.arenaStages(), "arenaError": arenaErr, "gearError": gearErr}
 }
 
@@ -283,14 +290,21 @@ func (a *App) handler() http.Handler {
 		}
 		a.mu.Lock()
 		err := a.mk.delete(req.ID)
-		mine := a.mine()
+		out := map[string]any{}
+		if err == nil {
+			if e := a.mk.deploy(); e != nil { // (a place freed can be the campaign's)
+				out["warning"] = e.Error()
+			}
+		}
+		out["quests"] = a.mine()
 		a.mu.Unlock()
 		if err != nil {
 			a.fail(w, err)
 			return
 		}
-		a.writeJSON(w, map[string]any{"quests": mine})
+		a.writeJSON(w, out)
 	})
+	a.campRoutes(api)
 	return mux
 }
 
