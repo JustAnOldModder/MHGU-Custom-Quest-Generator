@@ -1,15 +1,21 @@
-//! Custom Quest 1.6 (plugin build 32): a "Custom Quest" tab after Event in each Hub rank (Low, High, G).
+//! Custom Quest (plugin build 46, campaign quests of their own): a "Custom Quest" tab after Event in each Hub rank (Low, High, G).
 //! Tabs: the Hub's unused star codes 7 / 8 / 9 (tab IDs 8 / 9 / 10, no board in the Hub's row) get boards of our own.
 //! Quests: event IDs 1090000..1090199 (Low / High), 1080000..1080199, 1070000..1070199, 1060000..1060099 (G),
 //! 1020100..1020199 (Arena quests, any rank), appended to the game's quest list at fixed indexes (2048 + slot) so
-//! their cleared bits never move. See Plugin.md.
+//! their cleared bits never move. Campaign quests have IDs of their own (cquest.rs). See Plugin.md.
 #![no_std]
 #![allow(static_mut_refs)]
 extern crate alloc;
 use forge::log::prelude::*;
 
+mod campaign;
+mod cquest;
+use campaign::{counter_draw, counter_menu, counter_state};
+use cquest::quest_lookup;
+
 unsafe fn ld32(a: u32) -> u32 { unsafe { core::ptr::read_volatile(a as usize as *const u32) } }
 unsafe fn ld8(a: u32) -> u8 { unsafe { core::ptr::read_volatile(a as usize as *const u8) } }
+unsafe fn st16(a: u32, v: u16) { unsafe { core::ptr::write_volatile(a as usize as *mut u16, v) } }
 unsafe fn st8(a: u32, v: u8) { unsafe { core::ptr::write_volatile(a as usize as *mut u8, v) } }
 unsafe fn st32(a: u32, v: u32) { unsafe { core::ptr::write_volatile(a as usize as *mut u32, v) } }
 fn main_() -> u32 { forge::mem::text_addr() }
@@ -51,7 +57,9 @@ fn ev_slot(id: u32) -> Option<u32> {
     }
 }
 fn ours(id: u32) -> bool { ev_slot(id).is_some() }
-fn arena(id: u32) -> bool { (1_020_100..=1_020_199).contains(&id) }
+/// a custom quest's ID or a campaign quest's
+fn any(id: u32) -> bool { ours(id) || cquest::is(id) }
+fn arena(id: u32) -> bool { (1_020_100..=1_020_199).contains(&id) || cquest::arena(id) }
 fn event(id: u32) -> bool { id >= 1_000_000 }
 fn slot(id: u32) -> u32 { ev_slot(id).unwrap_or(0) }
 /// the ID of the quest installed in each slot (0: none)
@@ -64,6 +72,8 @@ static mut INSTALLED: [u8; ((QG_SLOTS as usize) + 7) / 8] = [0; ((QG_SLOTS as us
 fn installed(id: u32) -> bool {
     ours(id) && unsafe { let s = slot(id) as usize; INSTALLED[s >> 3] >> (s & 7) & 1 != 0 && SLOT_ID[s] == id }
 }
+/// a custom quest or a campaign quest whose files are there
+fn have(id: u32) -> bool { installed(id) || cquest::installed(id) }
 
 /// each installed quest's serial: the maker gives every new quest a random one (loc/arc/quest/q%07d.cqid, 'CQID' +
 /// u32) and keeps it when the quest is edited; quests without one have 0. A slot whose quest has another serial than
@@ -78,6 +88,7 @@ fn find_installed() {
     let mut n = 0; let mut ns = 0; let mut list = alloc::string::String::new();
     for s in 0..QG_SLOTS {
         let id = ev_id(s);
+        if cquest::is(id) { continue; } // (a campaign's quest in a slot kept for campaigns: cquest.rs)
         if forge::fs::file_exists(&alloc::format!("{}:/nativeNX/loc/arc/quest/q{:07}.arc", root, id)) {
             // the preload asks for each installed quest's loose questData and never finishes on a missing one
             if !forge::fs::file_exists(&alloc::format!("{}:/nativeNX/loc/quest/questData/questData_{:07}.ext", root, id)) {
@@ -133,7 +144,10 @@ fn board_build(boards: u32) -> u32 {
 /// board_put 0x3bb318(boards, id, star, record): our quests go on our boards, by their questData star
 #[forge::hook(offset = 0x3bb318)]
 fn board_put(boards: u32, id: u32, star: u32, record: u32) -> u32 {
+    if cquest::is(id) { return 0; }
     if !ours(id) { return original!(boards, id, star, record); }
+    // a campaign's quests are listed in the campaign only
+    if campaign::has_quest(id) { return 0; }
     let s = star as u16 as i16 as i32;
     let b = if s >= 11 { 2 } else if s >= 4 { 1 } else { 0 };
     unsafe {
@@ -151,6 +165,7 @@ fn board_put(boards: u32, id: u32, star: u32, record: u32) -> u32 {
 #[forge::hook(offset = 0x3bc96c)]
 fn qlist(mgr: u32, tab: u32) -> u32 {
     unsafe {
+        if let Some((ids, _)) = campaign::list(tab) { return ids; }
         if (8..=10).contains(&tab) && hub() {
             let b = (tab - 8) as usize;
             return if COUNT[b] > 0 { BOARD[b].as_ptr() as u32 } else { 0 };
@@ -163,6 +178,7 @@ fn qlist(mgr: u32, tab: u32) -> u32 {
 #[forge::hook(offset = 0x3bc9f8)]
 fn qcount(mgr: u32, tab: u32) -> u32 {
     unsafe {
+        if let Some((_, n)) = campaign::list(tab) { return n; }
         if (8..=10).contains(&tab) && hub() { return COUNT[(tab - 8) as usize] as u32; }
     }
     original!(mgr, tab)
@@ -213,6 +229,12 @@ static TITLE: &[u8] = b"Custom Quest\0";
 #[forge::hook(offset = 0x616cb0)]
 fn list_header(gui: u32, a1: u32, header: u32, a3: u32, s0: u32, s1: u32, s2: u32) -> u32 {
     unsafe {
+        if let Some(title) = campaign::list_title() {
+            let r = original!(gui, a1, 14, a3, s0, s1, s2);
+            let text: Text = core::mem::transmute((main_() + 0x56ea08) as usize);
+            text(gui, 0xf, 4, title as u32);
+            return r;
+        }
         if (7..=9).contains(&header) && hub() {
             let r = original!(gui, a1, 14, a3, s0, s1, s2);
             let text: Text = core::mem::transmute((main_() + 0x56ea08) as usize);
@@ -227,13 +249,13 @@ fn list_header(gui: u32, a1: u32, header: u32, a3: u32, s0: u32, s1: u32, s2: u3
 /// through 0x54af8c, and leaves out every quest it says no to
 #[forge::hook(offset = 0x3b2174)]
 fn quest_open_script(mgr: u32, id: u32) -> u32 {
-    if ours(id) { return 1; }
+    if any(id) { return 1; }
     original!(mgr, id)
 }
 
 #[forge::hook(offset = 0x54af8c)]
 fn quest_open(id: u32, tab: u32, screen: u32) -> u32 {
-    if ours(id) { return 1; }
+    if any(id) { return 1; }
     original!(id, tab, screen)
 }
 
@@ -261,6 +283,12 @@ type Text = extern "C" fn(u32, u32, u32, u32) -> u32;
 #[forge::hook(offset = 0x616574)]
 fn tab_row(gui: u32, sel: u32, flag: u32, first: u32, last: u32, badges: u32, has_event: u32) -> u32 {
     unsafe {
+        // a campaign screen: the game draws as many buttons as ours (its flag 1 path adds no Event button), we name them
+        if let Some((n, crowns)) = campaign::screen_buttons() {
+            let r = original!(gui, sel, 1, 0, n, crowns as u32, 0);
+            campaign::label_buttons(gui);
+            return r;
+        }
         let base = badges.wrapping_sub(0x1198);
         if hub() && base > 0x1000 {
             let kind = ld8(base + 0x95) as i8;
@@ -295,6 +323,7 @@ fn tab_row(gui: u32, sel: u32, flag: u32, first: u32, last: u32, badges: u32, ha
 /// message getter 0xb84114(gmd, index): QuestCounter's "8★" / "9★" / "10★" (33..35) read "Custom Quest" in the Hub
 #[forge::hook(offset = 0xb84114)]
 fn msg(gmd: u32, index: u32) -> u32 {
+    if let Some(t) = campaign::help_text(index) { return t.as_ptr() as u32; }
     let r = original!(gmd, index);
     if (33..=35).contains(&index) && r != 0 {
         unsafe {
@@ -310,6 +339,7 @@ fn msg(gmd: u32, index: u32) -> u32 {
 /// star for ours; ours always load
 #[forge::hook(offset = 0x3b8090)]
 fn load_filter(a: u32, id: u32, mode: u32) -> u32 {
+    if cquest::is(id) { return 0; } // loaded when asked for (cquest.rs)
     if ours(id) {
         unsafe { if logok() { info!("loader: quest {} loaded (mode {})", id, mode); } }
         return 1;
@@ -348,7 +378,9 @@ fn packed_arc(b: &[u8]) -> Option<alloc::vec::Vec<u8>> {
 
 unsafe fn put_image(id: u32) -> bool {
     unsafe {
-        let path = alloc::format!("{}:/nativeNX/loc/arc/quest/q{:07}.arc", forge::fs::romfs::mount_point(), id);
+        // (a Surprise campaign's quest not yet played: built from its hidden archive)
+        let ext = if cquest::secret_now(id) { "secret" } else { "arc" };
+        let path = alloc::format!("{}:/nativeNX/loc/arc/quest/q{:07}.{}", forge::fs::romfs::mount_point(), id, ext);
         let Some(file) = forge::fs::read(&path) else { warn!("quest {}: its archive could not be read", id); return false; };
         let Some(arc) = packed_arc(&file) else { warn!("quest {}: not an archive", id); return false; };
         if 8 + arc.len() > IMAGE_LEN {
@@ -382,7 +414,9 @@ unsafe fn put_image(id: u32) -> bool {
 /// 0x3aae8(store, id) -> 1 when the DLC store has the event quest: ours come from their archive
 #[forge::hook(offset = 0x3aae8)]
 fn event_image(store: u32, id: u32) -> u32 {
-    if event(id) && installed(id) && unsafe { put_image(id) } { return 1; }
+    // the host (or solo) builds from the quest installed here
+    if cquest::is(id) { cquest::set_foreign(id, false); }
+    if event(id) && have(id) && unsafe { put_image(id) } { return 1; }
     original!(store, id)
 }
 
@@ -428,7 +462,7 @@ type Fn1 = extern "C" fn(u32) -> u32;
 /// 0x8385e8, a reader 0x8260d4, the entry's reader 0x346544)
 #[forge::hook(offset = 0x3a998)]
 fn ace_lookup(store: u32, out: u32, id: u32) -> u32 {
-    if !(arena(id) && installed(id)) { return original!(store, out, id); }
+    if !(arena(id) && have(id)) { return original!(store, out, id); }
     unsafe {
         let Some(d) = ace(id) else { return original!(store, out, id); };
         let m = main_();
@@ -463,7 +497,9 @@ fn arena_result(mgr: u32) -> u32 {
     let r = original!(mgr);
     unsafe {
         let id = ld32(mgr + 0xe0);
-        if arena(id) && installed(id) && ld8(mgr + 0x50) == 4 && ld8(mgr + 0xba) & 4 != 0 {
+        // every quest's end comes through here: cleared, failed or given up
+        if cquest::is(id) { cquest::mark_played(id); }
+        if arena(id) && have(id) && ld8(mgr + 0x50) == 4 && ld8(mgr + 0xba) & 4 != 0 {
             let m = main_();
             let fp = ld32(m + 0x183_8d84);
             let fo = if fp != 0 { ld32(fp) } else { 0 };
@@ -508,7 +544,7 @@ fn arena_result(mgr: u32) -> u32 {
 const SURPRISE_ICON: u8 = 42;
 static mut SURPRISE: [u8; ((QG_SLOTS as usize) + 7) / 8] = [0; ((QG_SLOTS as usize) + 7) / 8];
 fn has_surprise(id: u32) -> bool {
-    installed(id) && unsafe { let s = slot(id) as usize; SURPRISE[s >> 3] >> (s & 7) & 1 != 0 }
+    cquest::surprise(id) || installed(id) && unsafe { let s = slot(id) as usize; SURPRISE[s >> 3] >> (s & 7) & 1 != 0 }
 }
 static mut SUR: Option<(u32, alloc::boxed::Box<[u8]>)> = None;
 static mut REAL: Option<(u32, alloc::boxed::Box<[u8]>)> = None;
@@ -576,6 +612,16 @@ unsafe fn image_is(image: u32, arc: &[u8]) -> bool {
     unsafe { ld32(image + 4) as usize == arc.len() && core::slice::from_raw_parts((image + 8) as usize as *const u8, arc.len()) == arc }
 }
 
+/// whether an image holds the quest installed here (its archive or, a surprise quest's, its hidden one)
+unsafe fn same_as_ours(image: u32, id: u32) -> bool {
+    let root = forge::fs::romfs::mount_point();
+    ["arc", "sur", "secret"].iter().any(|ext| {
+        forge::fs::read(&alloc::format!("{}:/nativeNX/loc/arc/quest/q{:07}.{}", root, id, ext))
+            .and_then(|f| packed_arc(&f))
+            .is_some_and(|a| unsafe { image_is(image, &a) })
+    })
+}
+
 /// a quest's own icons: its loose questData's (loc/quest/questData/questData_%07d.ext +0xd6..0xda)
 unsafe fn real_icons(id: u32) -> Option<[u8; 5]> {
     unsafe {
@@ -641,6 +687,7 @@ fn image_received(store: u32, image: u32, from: u32) -> u32 {
                     return original!(store, p, from);
                 }
             }
+            if cquest::installed(id) { cquest::set_foreign(id, !same_as_ours(image, id)); }
         } else { info!("online: quest image of player {} cleared", from); }
     }
     original!(store, image, from)
@@ -654,7 +701,8 @@ fn online_quest(sq: u32, info: u32, a2: u32, a3: u32) -> u32 {
         if info != 0 {
             let id = ld32(info);
             info!("online: quest {} starting (host side)", id);
-            if has_surprise(id) {
+            // (a quest hidden until played goes out hidden as it is)
+            if has_surprise(id) && !cquest::secret_now(id) {
                 if let Some(real) = real_icons(id) {
                     let m = main_();
                     let get: Fn2 = core::mem::transmute((m + 0x3ba50c) as usize);
@@ -729,7 +777,7 @@ fn image_check(store: u32, k: u32) -> u32 {
         if store != 0 && k < 4 {
             let img = store + 0x1f44 + k * 0x1c00;
             let id = ld32(img);
-            if ours(id) {
+            if any(id) {
                 if r == 0 {
                     warn!("online: the image of player {} (quest {}, {} bytes) does not match the quest's data: the game refuses it", k, id, ld32(img + 4));
                 } else if SAID_IMG[k as usize] != id {
@@ -759,7 +807,7 @@ unsafe fn qg_append(grp: u32) {
         let n = ld32(grp + 0x64);
         let e = ld32(grp + 0x6c);
         if n == 0 || e == 0 || n > QG_BASE { if n > QG_BASE && n < QG_BASE + QG_SLOTS && logok() { warn!("quest list has {} entries: past our base {}, not appended", n, QG_BASE); } return; }
-        let total = QG_BASE + QG_SLOTS;
+        let total = QG_BASE + QG_SLOTS + cquest::count() as u32;
         let m = main_();
         let qg_new: QgNew = core::mem::transmute((m + 0x37a5ec) as usize);
         let qg_ctor: QgEnt = core::mem::transmute((m + 0x37a654) as usize);
@@ -777,6 +825,11 @@ unsafe fn qg_append(grp: u32) {
                 let q = e + 12 * i;
                 st32(p + 4, ld32(q + 4));
                 st8(p + 8, ld8(q + 8)); st8(p + 9, ld8(q + 9)); st8(p + 10, ld8(q + 10));
+            } else if let Some((id, g)) = i.checked_sub(QG_BASE + QG_SLOTS).and_then(|k| cquest::entry(k as usize)) {
+                st32(p + 4, id);
+                st8(p + 8, 0);
+                st8(p + 9, 0);
+                st8(p + 10, g as u8);
             } else {
                 let mut id = QG_PLACEHOLDER;
                 if i >= QG_BASE {
@@ -795,7 +848,7 @@ unsafe fn qg_append(grp: u32) {
         qg_delete(e - 8);
         st32(grp + 0x6c, ne);
         st32(grp + 0x64, total);
-        if logok() { info!("quest list: {} entries, ours at {}..{}", n, QG_BASE, total - 1); }
+        if logok() { info!("quest list: {} entries, ours at {}..{} ({} campaign quests)", n, QG_BASE, total - 1, cquest::count()); }
     }
 }
 
@@ -869,7 +922,7 @@ fn quest_has_options(qd: u32) -> bool {
         if (qd, id) == QD_SEEN { return QD_ANY; }
         QD_SEEN = (qd, id);
         QD_ANY = false;
-        if !ours(id) { return false; }
+        if !any(id) { return false; }
         for k in 0..5u32 {
             let o = boss_options(qd, k);
             if o != 0 {
@@ -899,13 +952,216 @@ fn options_of(this: u32) -> u8 {
     }
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// DE's Apex monsters. DE does not keep the Apex state in the quest data: its module (exefs/subsdk1) holds a list of
+// its own quest IDs, rows {u32 quest, u16 monster, u8 state, u8 slot}, 9 = Apex at spawn. While one of our quests
+// runs, eight rows of that list name it with the eight Apex IDs (a row only counts when that monster is spawned);
+// any other quest gets DE's rows back.
+// ---------------------------------------------------------------------------------------------------------------
+/// DE's module in MHGURecomp: at 0x02d55000 with main at 0x00200000 (its log: "[mods] ...: subsdk1 at 02d55000"). The
+/// game's own layout (0x2715000 after main) holds the sdk there
+const DE_GAP: u32 = 0x2b55000;
+/// the module's read-only data (DE 6.0: 0x185000 .. 0x1b1db8)
+const DE_RO: (u32, u32) = (0x185000, 0x1b2000);
+/// installed only with DE's Apex monsters
+const DE_APEX_ARC: &str = "/nativeNX/arc/enemy/em057_03.arc";
+const APEX_IDS: [u16; 8] = [0x317, 0x32b, 0x339, 0x305, 0x307, 0x344, 0x320, 0x34d];
+/// the first of the eight rows borrowed (0: not looked for yet, 1: none)
+static mut APEX_ROWS: u32 = 0;
+/// the rows borrowed: eight for the Apex IDs, then one per boss for Frenzy
+const DE_ROWS: usize = 13;
+static mut APEX_PATCH: [Option<forge::patch::Patch>; DE_ROWS] = [const { None }; DE_ROWS];
+/// what they hold now: the quest (0: DE's own rows) and each boss's Frenzy (ID and state)
+static mut DE_WRITTEN: (u32, [(u16, u8); 5]) = (0, [(0, 0); 5]);
+/// the state each Frenzy row holds now
+static mut ROW_STATE: [u8; 5] = [0; 5];
+/// the monsters met so far whose ID two bosses share with different Frenzy settings: (spawn serial, ID, the object)
+static mut TWINS: [(u16, u16, u32); 16] = [(0, 0, 0); 16];
+static mut TWINS_N: usize = 0;
+
+/// Frenzy row k of our quest `want` names (em, state)
+unsafe fn frenzy_row(k: usize, want: u32, em: u16, state: u8) {
+    unsafe {
+        if APEX_ROWS <= 1 { return; }
+        let patches = &mut *core::ptr::addr_of_mut!(APEX_PATCH);
+        patches[8 + k] = None;
+        let mut row = [0u8; 8];
+        row[..4].copy_from_slice(&want.to_le_bytes());
+        row[4..6].copy_from_slice(&em.to_le_bytes());
+        row[6] = state;
+        patches[8 + k] = Some(forge::patch::Patch::new(APEX_ROWS + 8 * (8 + k) as u32, &row, true));
+        ROW_STATE[k] = state;
+    }
+}
+
+/// DE reads the first row of an ID, for every monster of that ID. For a monster's archive (any of them frenzied: the
+/// Frenzy archive) that row holds the first Frenzy among the bosses of the ID
+unsafe fn frenzy_union() {
+    unsafe {
+        let (want, frz) = DE_WRITTEN;
+        if want == 0 { return; }
+        for k in 0..5 {
+            let em = frz[k].0;
+            if em == 0 || frz[..k].iter().any(|f| f.0 == em) { continue; }
+            let v = frz.iter().filter(|f| f.0 == em).map(|f| f.1).find(|&v| v != 0).unwrap_or(0);
+            if ROW_STATE[k] != v { frenzy_row(k, want, em, v); }
+        }
+    }
+}
+
+/// DE's per-frame entry 0xadb3c reads a monster's state the first time it sees it (and every frame while it has none).
+/// Bosses of the same ID with different settings: the row gets this monster's own just before that. The n-th monster of
+/// the ID met is the n-th such boss of the quest (past the last: the last one's)
+unsafe fn frenzy_each(this: u32) {
+    unsafe {
+        let (want, frz) = DE_WRITTEN;
+        if want == 0 { return; }
+        let id = (ld32(this + EN_ID) & 0xffff) as u16;
+        let Some(first) = frz.iter().position(|f| f.0 == id && id != 0) else { return; };
+        if !frz.iter().any(|f| f.0 == id && f.1 != frz[first].1) { return; }
+        let rec = ld32(this + EN_REC);
+        if rec == 0 { return; }
+        let serial = ld16(rec + 0x1b6);
+        let twins = &mut *core::ptr::addr_of_mut!(TWINS);
+        let at = twins[..TWINS_N].iter().position(|t| t.0 == serial && t.1 == id);
+        let new = match at { Some(i) => twins[i].2 != this, None => true };
+        let i = match at {
+            Some(i) => i,
+            None => {
+                if TWINS_N == twins.len() { return; }
+                TWINS_N += 1;
+                TWINS_N - 1
+            }
+        };
+        twins[i] = (serial, id, this);
+        let n = twins[..i].iter().filter(|t| t.1 == id).count();
+        let mine = frz.iter().filter(|f| f.0 == id).nth(n).or_else(|| frz.iter().filter(|f| f.0 == id).last());
+        let v = mine.map_or(0, |f| f.1);
+        if (new || v == 0) && ROW_STATE[first] != v { frenzy_row(first, want, id, v); }
+        if new {
+            error!("Frenzy: monster {:#x} (em {:#x}, spawn serial {}) is number {} of its kind: state {}", this, id, serial, n + 1, v);
+        }
+    }
+}
+
+#[forge::hook(offset = 0xadb3c)]
+fn enemy_update(this: u32, a1: u32, a2: u32, a3: u32) -> u32 {
+    unsafe { frenzy_each(this); }
+    original!(this, a1, a2, a3)
+}
+
+/// DE's row for its Apex Zinogre quest 11391, the first of its eight single Apex hunts in a row
+unsafe fn apex_rows() -> u32 {
+    unsafe {
+        if APEX_ROWS != 0 { return APEX_ROWS; }
+        APEX_ROWS = 1;
+        if !forge::fs::file_exists(&alloc::format!("{}:{}", forge::fs::romfs::mount_point(), DE_APEX_ARC)) {
+            error!("Apex: DE's Apex monsters are not installed");
+            return 1;
+        }
+        let base = main_().wrapping_add(DE_GAP);
+        // a module's header: the word at +4 is the offset of its "MOD0"
+        let m = ld32(base + 4);
+        if m >= 0x200000 || m & 3 != 0 || ld32(base + m) != u32::from_le_bytes(*b"MOD0") {
+            error!("Apex: no module at {:#x} (main {:#x}): Apex monsters stay plain", base, main_());
+            return 1;
+        }
+        error!("Apex: DE's module at {:#x} (main {:#x})", base, main_());
+        let mut a = base + DE_RO.0;
+        while a + 64 <= base + DE_RO.1 {
+            if ld32(a) == 11391 && ld32(a + 4) == 0x0009_0339 && ld32(a + 8) == 11392 {
+                APEX_ROWS = a;
+                error!("Apex: DE's quest list found at {:#x}", a);
+                return a;
+            }
+            a += 4;
+        }
+        error!("Apex: DE's quest list not found (another DE version?): Apex monsters stay plain");
+        1
+    }
+}
+
+/// the running quest's ID, read as DE reads it
+unsafe fn running_quest() -> u32 {
+    unsafe {
+        let a = ld32(main_() + 0x188ae38);
+        let id = if a != 0 { ld32(a + 0xd68) } else { 0 };
+        if id != 0 { return id; }
+        let q = ld32(main_() + QUEST_MGR);
+        if q != 0 { ld32(q + 0xe0) } else { 0 }
+    }
+}
+
+fn apex_sync() {
+    unsafe {
+        let id = running_quest();
+        let want = if any(id) { id } else { 0 };
+        let mut frz = [(0u16, 0u8); 5];
+        if want != 0 {
+            let q = ld32(main_() + QUEST_MGR);
+            let qd = quest_data();
+            // Frenzy: bits 10 + 2 k of the option field (maker: 1 from the start, 2 during the hunt)
+            if qd != 0 && ld32(q + 0xe0) == want {
+                let bits = ld32(qd + QD_OPTIONS);
+                for k in 0..5u32 {
+                    let em = ld16(qd + QD_BOSS + 14 * k);
+                    let v = (bits >> (10 + 2 * k)) & 3;
+                    // every boss, the ones with no Frenzy too: two of one ID can differ
+                    if em != 0 { frz[k as usize] = (em, if v == 1 || v == 2 { v as u8 } else { 0 }); }
+                }
+            } else if DE_WRITTEN.0 == want {
+                frz = DE_WRITTEN.1; // its data not at hand just now: as written
+            }
+        }
+        if (want, frz) == DE_WRITTEN { return; }
+        if want != DE_WRITTEN.0 { TWINS_N = 0; }
+        let rows = apex_rows();
+        DE_WRITTEN = (want, frz);
+        if rows <= 1 { return; }
+        let patches = &mut *core::ptr::addr_of_mut!(APEX_PATCH);
+        for p in patches.iter_mut() { *p = None; } // dropping a patch puts DE's row back
+        if want != 0 {
+            for (i, p) in patches.iter_mut().enumerate() {
+                let (em, state) = if i < 8 { (APEX_IDS[i], 9) } else { frz[i - 8] };
+                let mut row = [0u8; 8];
+                row[..4].copy_from_slice(&want.to_le_bytes());
+                row[4..6].copy_from_slice(&em.to_le_bytes());
+                row[6] = state;
+                *p = Some(forge::patch::Patch::new(rows + 8 * i as u32, &row, true));
+                if i >= 8 { ROW_STATE[i - 8] = state; }
+            }
+            frenzy_union();
+        }
+        error!("Apex / Frenzy: quest {}: DE's list {}, Frenzy {:?}", id, if want != 0 { "names it" } else { "restored" }, frz);
+    }
+}
+
+/// the arc path builder 0x15339c(this, out, kind, p1, [sp] p2): kind 48 is a monster's archive. DE gives a frenzied
+/// monster of the game's its own archive there, by its list: the rows must name this quest before that (the spawn is
+/// too late)
+#[forge::hook(offset = 0x15339c)]
+fn arc_path(this: u32, out: u32, kind: u32, p1: u32, p2: u32) -> u32 {
+    if kind == 48 {
+        apex_sync();
+        unsafe { frenzy_union(); }
+    }
+    original!(this, out, kind, p1, p2)
+}
+
 /// the spawn copy 0x6fb14(this, em, a2, spawn, [sp] a4, a5, a6): the monster's IDs, and from the spawn record (when
 /// there is one) its bytes 0, 2..5 and position (byte 3 -> rec+0x5cb6, 0x6fc28); at its end slot 92. A code of ours
 /// becomes 0 for the copy (put back after). Its first large monsters are logged (build 27 never saw a code here)
 static mut SPAWN_SAID: u32 = 0;
 #[forge::hook(offset = 0x6fb14)]
 fn spawn_copy(this: u32, em: u32, a2: u32, spawn: u32, a4: u32, a5: u32, a6: u32) -> u32 {
+    apex_sync();
     unsafe {
+        for t in (*core::ptr::addr_of_mut!(TWINS)).iter_mut() {
+            if t.2 == this { t.2 = 0; }
+        }
+        for t in (*core::ptr::addr_of_mut!(MOLTEN_TRIES)).iter_mut() {
+            if t.0 == this { *t = (0, 0); }
+        }
         let byte = if spawn != 0 { ld8(spawn + 3) } else { 0 };
         if em & 0x1000 == 0 && SPAWN_SAID < 16 {
             SPAWN_SAID += 1;
@@ -948,11 +1204,30 @@ unsafe fn bloodbath_last_stage(this: u32, rec: u32) -> bool {
 /// last stage; with Always Enraged, on the machine that runs it: enraged as soon as it is in combat (0xbce6c(this, 1),
 /// the state setter without the rage roar, as GU's own classes do it, 0xe5da18), and its rage time kept from running
 /// out
+const EM_MOLTEN: u32 = 0x220;
+/// the times each Molten has been sent to the second enrage: a few, should the game not take it
+static mut MOLTEN_TRIES: [(u32, u8); 4] = [(0, 0); 4];
+static mut MOLTEN_NEXT: usize = 0;
+unsafe fn molten_try(this: u32) -> bool {
+    unsafe {
+        let tries = &mut *core::ptr::addr_of_mut!(MOLTEN_TRIES);
+        if let Some(t) = tries.iter_mut().find(|t| t.0 == this) {
+            if t.1 >= 10 { return false; }
+            t.1 += 1;
+        } else {
+            tries[MOLTEN_NEXT & 3] = (this, 1);
+            MOLTEN_NEXT += 1;
+        }
+        true
+    }
+}
+
 static mut MON_SEEN: [u32; 16] = [0; 16];
 static mut MON_SEEN_N: usize = 0;
 static mut RAGE_SAID: u32 = 0;
 #[forge::hook(offset = 0xc9818)]
 fn rage_tick(this: u32) {
+    apex_sync();
     unsafe {
         let o = options_of(this);
         let rec = if o != 0 { ld32(this + EN_REC) } else { 0 };
@@ -973,7 +1248,18 @@ fn rage_tick(this: u32) {
                     info!("Bloodbath Diablos {:#x}: put in its last stage (all red, rage locked)", this);
                 }
                 if ld8(this + EN_CONTROLLED) != 0 {
-                    let rage = ld8(rec + REC_RAGE);
+                    let mut rage = ld8(rec + REC_RAGE);
+                    // Molten Tigrex (DE, 0x220) has a second rage above the first, level 2 (for others: tired). Held
+                    // there: from the first rage, set the second; its time is held like the first's
+                    if ld32(this + EN_ID) & 0xffff == EM_MOLTEN && (rage == 1 || rage == 2) {
+                        if rage == 1 && molten_try(this) {
+                            let set: SetRage = core::mem::transmute((main_() + 0xbce6c) as usize);
+                            set(this, 2);
+                            error!("Molten Tigrex {:#x}: set to his second enrage, level now {}, HP {}/{}", this,
+                                ld8(rec + REC_RAGE), ld32(rec + 0x370), ld32(rec + 0x374));
+                        }
+                        rage = 1; // (the time of either is held below)
+                    }
                     if rage == 1 {
                         let t = (rec + REC_RAGE_T) as usize as *mut f32;
                         if core::ptr::read_volatile(t) < RAGE_HOLD { core::ptr::write_volatile(t, RAGE_HOLD); }
@@ -998,6 +1284,29 @@ fn rage_tick(this: u32) {
 fn tired_gain(this: u32, amount: u32) {
     if options_of(this) & OPT_ENRAGED != 0 { return; }
     original!(this, amount)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Carves below a monster's rank. A rank the monster has no carve table for holds a placeholder: one First-aid Med (item
+// 1716) at 100 %. Our quests can bring a monster below its rank, so the placeholder gives First-aid Med+ (1717) there.
+// 0x39ad9c loads a carve table (enemy\\hagi\\hagi_s*): the file's +4.. goes to the object's +0x68.., so the 80 entries
+// {count / chance, item} at file +26 are at +0x82, their items at +0x84 + 4 k.
+// ---------------------------------------------------------------------------------------------------------------
+const FIRST_AID: u16 = 1716;
+const FIRST_AID_PLUS: u16 = 1717;
+
+#[forge::hook(offset = 0x39ad9c)]
+fn carve_load(table: u32, stream: u32) -> u32 {
+    let ok = original!(table, stream);
+    if ok & 0xff != 0 {
+        unsafe {
+            for k in 0..80 {
+                let a = table + 0x84 + 4 * k;
+                if ld16(a) == FIRST_AID { st16(a, FIRST_AID_PLUS); }
+            }
+        }
+    }
+    ok
 }
 
 struct CustomQuests;
@@ -1031,10 +1340,19 @@ impl forge::Plugin for CustomQuests {
         forge::install_hook!(m, quest_data_same);
         forge::install_hook!(m, image_check);
         forge::install_hook!(m, spawn_copy);
+        forge::install_hook!(m, arc_path);
+        forge::install_hook!(m, enemy_update);
         forge::install_hook!(m, rage_tick);
         forge::install_hook!(m, tired_gain);
-        info!("Custom Quest 1.6 (build 32): Custom Quest tabs in the Hub, Arena quests, Surprise quests, Always Enraged");
+        forge::install_hook!(m, counter_menu);
+        forge::install_hook!(m, counter_state);
+        forge::install_hook!(m, counter_draw);
+        forge::install_hook!(m, quest_lookup);
+        forge::install_hook!(m, carve_load);
+        info!("Custom Quest 1.7 (build 48): Custom Quest tabs in the Hub, Arena quests, Surprise quests, Always Enraged, Campaigns, First-aid Med+ carves");
+        campaign::load(); // first: its quests in custom quest slots are not custom quests
         find_installed();
+        campaign::report();
         Self
     }
 }
@@ -1205,6 +1523,39 @@ type FsWrite = extern "C" fn(u32, u64, *const u8, u32, *const u32) -> u32;
 type FsHandle = extern "C" fn(u32) -> u32;
 type FsCommit = extern "C" fn(*const u8) -> u32;
 
+/// a whole file written to the save data, with the game's own nn::fs (its GOT entries)
+unsafe fn save_bytes(file: &str, buf: &[u8]) {
+    unsafe {
+        // the game's own nn::fs (its GOT entries)
+        let m = main_();
+        let create: FsCreate = core::mem::transmute(ld32(m + 0x183_827c) as usize);
+        let open: FsOpen = core::mem::transmute(ld32(m + 0x183_8280) as usize);
+        let setsize: FsSetSize = core::mem::transmute(ld32(m + 0x183_8284) as usize);
+        let write: FsWrite = core::mem::transmute(ld32(m + 0x183_8260) as usize);
+        let flush: FsHandle = core::mem::transmute(ld32(m + 0x183_8264) as usize);
+        let close: FsHandle = core::mem::transmute(ld32(m + 0x183_8268) as usize);
+        let commit: FsCommit = core::mem::transmute(ld32(m + 0x183_8580) as usize);
+        let mut path = alloc::string::String::from(file).into_bytes(); path.push(0);
+        let mut mp = alloc::string::String::from(forge::fs::savedata::mount_point()).into_bytes(); mp.push(0);
+        let mounted = forge::fs::savedata::mount();
+        if !forge::fs::file_exists(file) { let r = create(path.as_ptr(), buf.len() as u64); if r != 0 { warn!("{}: create {:#x}", file, r); } }
+        let mut h: u32 = 0;
+        let r = open(&mut h, path.as_ptr(), 2 | 4);
+        if r == 0 {
+            let opt: u32 = 1;
+            let r1 = setsize(h, buf.len() as u64);
+            let r2 = write(h, 0, buf.as_ptr(), buf.len() as u32, &opt);
+            let _ = flush(h);
+            close(h);
+            let r3 = commit(mp.as_ptr());
+            info!("{} written ({} bytes): size {:#x} write {:#x} commit {:#x}", file, buf.len(), r1, r2, r3);
+        } else {
+            warn!("{}: open {:#x}", file, r);
+        }
+        if mounted { forge::fs::savedata::unmount(); }
+    }
+}
+
 unsafe fn write_file() {
     unsafe {
         // the current hunter's record into FILE
@@ -1229,33 +1580,7 @@ unsafe fn write_file() {
             buf.extend_from_slice(&FILE[i][KEYLEN + NBYTES + V2_BYTES..]);
         }
         for k in V2_SLOTS..QG_SLOTS as usize { buf.extend_from_slice(&KEPT[k].to_le_bytes()); }
-        // the game's own nn::fs (its GOT entries)
-        let m = main_();
-        let create: FsCreate = core::mem::transmute(ld32(m + 0x183_827c) as usize);
-        let open: FsOpen = core::mem::transmute(ld32(m + 0x183_8280) as usize);
-        let setsize: FsSetSize = core::mem::transmute(ld32(m + 0x183_8284) as usize);
-        let write: FsWrite = core::mem::transmute(ld32(m + 0x183_8260) as usize);
-        let flush: FsHandle = core::mem::transmute(ld32(m + 0x183_8264) as usize);
-        let close: FsHandle = core::mem::transmute(ld32(m + 0x183_8268) as usize);
-        let commit: FsCommit = core::mem::transmute(ld32(m + 0x183_8580) as usize);
-        let mut path = file_path().into_bytes(); path.push(0);
-        let mut mp = alloc::string::String::from(forge::fs::savedata::mount_point()).into_bytes(); mp.push(0);
-        let mounted = forge::fs::savedata::mount();
-        if !forge::fs::file_exists(&file_path()) { let r = create(path.as_ptr(), buf.len() as u64); if r != 0 { warn!("flags file: create {:#x}", r); } }
-        let mut h: u32 = 0;
-        let r = open(&mut h, path.as_ptr(), 2 | 4);
-        if r == 0 {
-            let opt: u32 = 1;
-            let r1 = setsize(h, buf.len() as u64);
-            let r2 = write(h, 0, buf.as_ptr(), buf.len() as u32, &opt);
-            let _ = flush(h);
-            close(h);
-            let r3 = commit(mp.as_ptr());
-            info!("flags file written ({} bytes, {} hunter(s)): size {:#x} write {:#x} commit {:#x}", buf.len(), FILE_N, r1, r2, r3);
-        } else {
-            warn!("flags file: open {:#x}", r);
-        }
-        if mounted { forge::fs::savedata::unmount(); }
+        save_bytes(&file_path(), &buf);
     }
 }
 
@@ -1279,6 +1604,7 @@ unsafe fn set_flag(map: usize, id: u32, on: bool) {
 /// cleared? 0x523da4(map, id)
 #[forge::hook(offset = 0x523da4)]
 fn cleared_get(map: u32, id: u32) -> u32 {
+    if cquest::is(id) { return unsafe { cquest::get_flag(0, id) }; }
     if ours(id) { return unsafe { get_flag(0, id) }; }
     original!(map, id)
 }
@@ -1286,6 +1612,7 @@ fn cleared_get(map: u32, id: u32) -> u32 {
 /// seen? 0x523d00(map, id) (its map at +0x100)
 #[forge::hook(offset = 0x523d00)]
 fn seen_get(map: u32, id: u32) -> u32 {
+    if cquest::is(id) { return unsafe { cquest::get_flag(1, id) }; }
     if ours(id) { return unsafe { get_flag(1, id) }; }
     original!(map, id)
 }
@@ -1293,6 +1620,7 @@ fn seen_get(map: u32, id: u32) -> u32 {
 /// cleared := v == 1, 0x523f30(map, id, v)
 #[forge::hook(offset = 0x523f30)]
 fn cleared_set(map: u32, id: u32, v: u32) -> u32 {
+    if cquest::is(id) { unsafe { cquest::set_flag(0, id, v == 1) }; return 0; }
     if ours(id) { unsafe { set_flag(0, id, v == 1) }; return 0; }
     original!(map, id, v)
 }
@@ -1300,6 +1628,7 @@ fn cleared_set(map: u32, id: u32, v: u32) -> u32 {
 /// seen := v == 1, 0x523e44(map, id, v)
 #[forge::hook(offset = 0x523e44)]
 fn seen_set(map: u32, id: u32, v: u32) -> u32 {
+    if cquest::is(id) { unsafe { cquest::set_flag(1, id, v == 1) }; return 0; }
     if ours(id) { unsafe { set_flag(1, id, v == 1) }; return 0; }
     original!(map, id, v)
 }

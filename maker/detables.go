@@ -11,6 +11,16 @@ var deAliasQuests = map[int]bool{738: true, 744: true, 841: true, 10445: true, 1
 	// newer DE: Oroshi Kirin's and White Monoblos's Everwood quests (stage 24)
 	1074: true, 11154: true, 1076: true, 11155: true}
 
+// the monsters DE has Frenzy states for (the states 1 to 5 of its own list's rows, read from DE 6.0's subsdk1)
+var frenzyEms = map[int]bool{}
+
+func init() {
+	for _, e := range []int{0x1, 0x2, 0x3, 0x5, 0xf, 0x10, 0x11, 0x12, 0x13, 0x15, 0x17, 0x20, 0x2b, 0x39, 0x3d, 0x3f, 0x41, 0x42, 0x43,
+		0x44, 0x45, 0x46, 0x4c, 0x4d, 0x101, 0x102, 0x105, 0x113, 0x115, 0x120, 0x139, 0x141, 0x142, 0x143, 0x145, 0x146, 0x14c, 0x207} {
+		frenzyEms[e] = true
+	}
+}
+
 // DE monsters left out: the tail halves of Dalamadur and Shah Dalamadur (a second boss of their quests, added for
 // them), Rusted Kushala Daora (DE's own quests only) and a small monster (Delex). Oroshi Kirin and White Monoblos are
 // in, with no map of their own (their DE quests are on Everwood), so every map shows the not-in-the-game's-quests
@@ -23,6 +33,15 @@ var deExcluded = map[int]bool{0x5b: true, 0x15b: true, 0x118: true, 0x1031: true
 // loads its Speartip Crag there for its own quests only: module/port.c stage_of, by quest ID), Dah'ren Mohran and
 // GU's Lao-Shan Lung on the Fortress (26)
 var fixedStage = map[int]int{0x5a: 18, 0x15a: 18, 0x5c: 26, 0xc: 26}
+
+// the only map a random quest puts these on (by hand, any map): Nakarkos (Wyvern's End), Amatsu (S. Pinnacle),
+// Ahtal-Ka and DE's Gogmazios (Forlorn Citadel)
+const (
+	emNakarkos    = 0x54
+	questNakarkos = 10722 // "Hellfire Star", the Hub's High Rank Nakarkos quest
+)
+
+var randomStage = map[int]int{0x54: 21, 0x3a: 18, 0x58: 27, 0x59: 27}
 
 // Dalamadur's and Shah Dalamadur's tail halves: the second boss of their quests (DE's are so: head, then tail)
 var deTail = map[int]int{0x5a: 0x5b, 0x15a: 0x15b}

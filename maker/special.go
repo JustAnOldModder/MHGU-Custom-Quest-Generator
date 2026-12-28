@@ -66,6 +66,14 @@ func decodeAura(em, aura int) (hyper, enraged bool) {
 	return false, false
 }
 
+// Frenzy (bits 10 + 2 k, two per boss): 0 none, frzStart frenzied from the start, frzLater turns frenzied in the hunt
+// (the states 1 and 2 of DE's list, which the plugin writes for the quest)
+const (
+	frzStart = 1
+	frzLater = 2
+	frzShift = 10
+)
+
 // the quest's option field for its bosses (in the record's order)
 func optionBits(bs []Boss) int {
 	v := 0
@@ -75,6 +83,9 @@ func optionBits(bs []Boss) int {
 		}
 		if b.Enraged {
 			v |= optEnraged << (2 * k)
+		}
+		if b.Frenzy == frzStart || b.Frenzy == frzLater {
+			v |= b.Frenzy << (frzShift + 2*k)
 		}
 	}
 	return v

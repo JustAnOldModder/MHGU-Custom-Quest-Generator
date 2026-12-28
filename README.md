@@ -3,9 +3,9 @@
 By JustAnOldHunter.
 
 Make your own quests for Monster Hunter Generations Ultimate on [MHGURecomp](https://github.com/morerokk/MHGURecomp).
-A plugin adds a **Custom Quest** tab to the Hub's quest counter, and **Custom Quest Maker**, a desktop program, builds
-the quests for it: pick the rank, the monsters and the map, and it balances the reward, HR points and the monsters'
-stats from the game's own quests.
+A plugin adds a **Custom Quest** tab and a **Campaign** button to the Hub's quest counter, and **Custom Quest
+Maker**, a desktop program, builds the quests for them: pick the rank, the monsters and the map, and it balances the
+reward, HR points and the monsters' stats from the game's own quests.
 
 **[Download the latest release](../../releases/latest)**
 
@@ -14,7 +14,9 @@ stats from the game's own quests.
 ## Features
 
 - A Custom Quest tab after Event in the Hub's Low Rank, High Rank and G Rank quests, in the starter Hub and in the
-  Hunters' Pub, with up to 200 Low / High Rank, 500 G Rank and 100 Arena quests.
+  Hunters' Pub, with up to 60 Low / High Rank, 400 G Rank and 50 Arena quests of your own.
+- Campaigns: quest chains over the ranks HR1 to HR7, G1 to G4 and EX, made by hand or at random (see below).
+- A Randomize button in the quest editor.
 - Clear check marks and NEW marks for each hunter on the save.
 - Ranks 1-3 stars (Low), 4-7 stars (High), G1-G4, EX and Musou. EX is above G4 and is balanced like the game's EX
   Deviant quests; Musou is EX with every monster's HP and attack at the top of the game's table and gold crown sizes.
@@ -25,18 +27,41 @@ stats from the game's own quests.
   - Hunt-A-Thon: one monster up to 99 times, a Paw Pass Ticket after the kills you choose.
 - Arena quests: five fixed loadouts made from scratch in a gear editor (weapon, armor, decorations, talisman, style,
   Hunter Arts, pouch, ammo, kinsect), with grade times and points.
-- Per monster: Hyper (where the game has it), Always Enraged (Bloodbath Diablos starts in its last, all-red stage),
-  the area where it starts, and its size.
+- Per monster: Hyper (where the game has it), Always Enraged (Bloodbath Diablos starts in its last, all-red stage,
+  Molten Tigrex in his second enrage), Frenzy (MHGU Definitive Edition), the area where it starts, and its size.
 - Surprise quests: online, the other hunters see a ? icon and the objective without the monster's name.
 - Monsters and maps of the base game and of [MHGU Definitive Edition](https://github.com/Scrimas/MHGU-Definitive-Edition)
   when it is installed. Ahtal-Ka works on any map: the maker adds Ahtal-Neset, as the game's own quests have it.
 - Up to two requirements from the game's own list: Hunter Rank, a weapon type, Blademasters or Gunners only, a
   Hunting Style, No armor/talismans, On-site items only, No Prowlers, a player limit and more.
-- Online: only the host needs the mod (Always Enraged excepted, see below).
+- Online: only the host needs the mod for a custom quest (some options excepted, see below).
 
-## New in 1.6
+## New in 1.7
 
-### New monsters
+### Campaigns (at the Hub quest counter)
+
+- Ranks HR1-HR7, G1-G4 and EX, up to 20 quests each. Clear the Key Quests to get the Urgent, which opens the next
+  rank.
+- Build your own or generate one, with Balanced or Chaotic randomness, Hard Urgents, Always Enraged, Hyper, Frenzy,
+  repeated monsters and bans.
+- Optional hidden Key Quests and Surprise quests.
+- Keep up to 10 campaigns, and share them as .zip files. One is in the game at a time; your progress is saved even if
+  you swap campaigns.
+- To play together, everyone needs this version and the same campaign turned on.
+
+### Also new
+
+- 4U Crimson Fatalis can't be in a Hunt-A-Thon, since his body stays.
+- Always Enraged Molten Tigrex uses his second enrage.
+- Frenzy, from the start or during the hunt, and DE's Apex monsters now appear as Apex. Both need MHGU Definitive
+  Edition, and every player needs the plugin.
+- Deviants use their Special Permit attack: I in Low Rank, VI in High Rank, G3 in G Rank.
+- Nakarkos is High Rank and up only.
+- Gogmazios' recommended HP is capped at 6,000 (Low) and 12,000 (High).
+- Single-size monsters no longer get random sizes, and random Hunt-A-Thons include 3 Farcasters.
+- A Linux and a macOS version of the maker (so far only the Windows one has been used with the game).
+
+## Mod monsters
 
 Each needs its own monster mod, and those mods may not be fully compatible with each other. They all get along for me locally because I edited the mods to be compatible. I can't upload the compatibility fixes, but you can do it locally with Claude too.
 
@@ -53,39 +78,36 @@ Each needs its own monster mod, and those mods may not be fully compatible with 
 - Elzelion, Howling Zinogre, Doragyurosu and Voljang must be there from the start, so a Hunt All with one has two monsters.
 - Any Estrellian has to come last and its butterflies take a large monster slot. You can only have one Estrellian per quest.
 
-### Other additions
-
-- **Subquests**: wound or sever a part, mount and topple, or hunt a monster (Hunt All only), with editable rewards.
-- **Supply box**: you can edit items and amounts, limited to what a hunter can carry, across 40 slots.
-- **Deliveries**: later in the quest or after the subquest.
-- **Arena**: you can choose one SP art per loadout.
-- **Monster HP**: the stats now show it, and it follows the HP row.
-
-### Fixes
-
-- A quest with a missing file no longer causes endless loading. The maker restores the file, and the plugin skips the quest until then.
-- EX and Musou quests that had an empty supply box now get a G Rank one.
-
 ## Requirements
 
 - Monster Hunter Generations Ultimate 1.4.0 on MHGURecomp with Forge (tested on MHGURecomp 0.23.5 and Forge 2.0.0).
-- Windows for the maker. It opens in a Microsoft Edge window, or in the default browser without Edge.
+- The maker runs on Windows, where it opens in a Microsoft Edge window or in the default browser, and on Linux
+  (the Steam Deck in Desktop Mode too). Builds for the community forks of MHGURecomp (macOS, Linux ARM64) are
+  included. Only the Windows maker has been used with the game so far.
 - Optional: MHGU Definitive Edition (tested with 6.0) for its monsters and maps. Works alongside the MHGU SDK
   (tested with v8).
 
 ## Install
 
-1. Download `Custom_Quest_1.6.zip` from the [releases](../../releases/latest).
-2. Put its `Custom Quest` folder in `MHGURecomp\mods\`.
+1. Download your system's zip from the [releases](../../releases/latest):
 
-Updating: copy the new folder over the old one. Your quests stay: the 1.6 zip holds no quests. The 18 EX
-Deviant hunts that came with 1.4 stay as they are; to get them on a new install, take them from
+   | System | File |
+   |---|---|
+   | Windows | `Custom_Quest_1.7.zip` |
+   | Linux, Steam Deck | `Custom_Quest_1.7_Linux.zip` |
+   | Linux ARM64 | `Custom_Quest_1.7_Linux_ARM64.zip` |
+   | macOS | `Custom_Quest_1.7_macOS.zip` |
+
+2. Put its `Custom Quest` folder in MHGURecomp's `mods` folder.
+
+Updating: copy the new folder over the old one, then run the maker once. Your quests stay: the zips hold no quests.
+The 18 EX Deviant hunts that came with 1.4 stay as they are; to get them on a new install, take them from
 [1.4's zip](../../releases/tag/v1.4).
 
 ## Making quests
 
-1. Run `Custom Quest Maker.exe` in the `Custom Quest` folder. It finds the game and DE by itself (if it can't, see
-   the release's `README.txt`).
+1. Run `Custom Quest Maker` in the `Custom Quest` folder. It finds the game and DE by itself (if it can't, or if it
+   doesn't start on Linux or macOS, see the release's `README.txt`).
 2. Choose the rank, the objective, the monsters and the map. The reward, HR points and stats are balanced from the
    game's own quests; untick "Balance from the game's own quests" to set them yourself.
 3. Add up to two requirements if you like.
@@ -94,9 +116,18 @@ Deviant hunts that came with 1.4 stay as they are; to get them on a new install,
 Your quests are saved in the mod folder (`romfs\nativeNX`). To share them, share the whole folder. The `README.txt`
 in the release has more notes.
 
+## Campaigns
+
+In the maker, **+ New campaign** makes one (your own quests or a random one) and **Import a campaign** takes a shared
+.zip. **Play this campaign** puts it in the game, under **Campaign** at the Hub quest counter; **Turn off** takes it
+out. Campaigns are kept in the mod folder's `campaigns` folder.
+
 ## Online
 
-- Only the host needs this mod: friends without it can join and play the quest, Arena and Surprise quests included.
+- Custom quests: only the host needs this mod. Friends without it can join and play, Arena and Surprise quests
+  included.
+- Campaigns: everyone needs this version and the same campaign turned on.
+- Frenzy and Apex monsters: every player needs the plugin.
 - Always Enraged: all players need the mod to ensure it works properly. The quest can still be played online, but
   the monster may not stay enraged for everyone.
 - For a quest with a mod monster, expect every player to need that monster mod (not tested online without it).
@@ -108,26 +139,27 @@ in the release has more notes.
 
 If you make other quest mods, these are the IDs this one uses:
 
-| Rank | IDs |
-|---|---|
-| Low and High Rank | 1090000-1090199 |
-| G Rank | 1080000-1080199, 1070000-1070199, 1060000-1060099 |
-| Arena (any rank) | 1020100-1020199 |
+| Rank | Your quests | The campaign in the game |
+|---|---|---|
+| Low and High Rank | 1090000-1090059 | 1090060-1090199 |
+| G Rank | 1080000-1080199, 1070000-1070199 | 1060000-1060099 |
+| Arena (any rank) | 1020100-1020149 | 1020150-1020199 |
 
 The EX hunts that came with 1.4 are 1080000-1080017.
 
 ## Building
 
-`./package.sh` builds both programs and puts the release together in `dist/` (Linux or WSL; needs Rust with
-[cargo-mhgu-forge](https://github.com/Fexty12573/forge-rs), Go 1.22 or later, and `zip`). With the tool versions
-listed in [docs/README.md](docs/README.md#the-repository), the plugin and the maker come out byte for byte those of
-the release.
+`./package.sh` builds the plugin and the maker for every system and puts the releases together in `dist/` (Linux or
+WSL; needs Rust with [cargo-mhgu-forge](https://github.com/Fexty12573/forge-rs), Go 1.22 or later, and `zip`). GitHub
+Actions runs it for every version tag ([.github/workflows/build.yml](.github/workflows/build.yml)) and drafts the
+release with the zips and `docs/releases/<version>.md`.
 
 | Folder | What |
 |---|---|
 | `plugin/` | the Forge plugin `cq.nro` (Rust) |
 | `maker/` | Custom Quest Maker (Go) |
 | `mod/` | the release's `README.txt`, and the 18 EX hunts that came with 1.4 (`./package.sh --with-quests` adds them) |
+| `.github/` | the GitHub build |
 | `tools/` | Python scripts to read and check quest files, and the scripts used to study the game's code |
 | `docs/` | how everything works |
 

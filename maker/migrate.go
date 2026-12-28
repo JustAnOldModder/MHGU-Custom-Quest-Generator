@@ -88,6 +88,12 @@ func (m *Maker) migrate() (moved []string, err error) {
 			continue
 		}
 		to := eventIDOf(slot)
+		if campSlotKept(slot) { // (a slot kept for campaigns now: a free custom one)
+			if to = m.freeCustom(rangeOfSlot(slot)); to == 0 {
+				errs = append(errs, fmt.Sprintf("%d: no free custom slot of its kind", id))
+				continue
+			}
+		}
 		if isFile(m.questPath(to)) {
 			m.removeFiles(id)
 			moved = append(moved, fmt.Sprintf("%d: already there as %d (old files removed)", id, to))
@@ -98,6 +104,7 @@ func (m *Maker) migrate() (moved []string, err error) {
 			continue
 		}
 		moved = append(moved, fmt.Sprintf("%d -> %d", id, to))
+		m.ix.rescanMine(m.in)
 	}
 	m.ix.rescanMine(m.in)
 	if len(errs) > 0 {

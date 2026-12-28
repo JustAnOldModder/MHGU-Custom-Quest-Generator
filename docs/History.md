@@ -256,3 +256,17 @@ Made and tested on 25 and 26 December 2026.
   "after a hunt" delivery was taken out again: the subquest one does the same.
 
 Test 30 (the mod monsters' quest board icons) was set aside and is not in 1.6.
+
+## 14. Custom Quest 1.7 (maker 1.6.1 tests 1-19, plugin builds 33-48)
+
+Made and tested from 26 to 28 December 2026.
+
+- Deviants hit like their Special Permit quests; rewards only of the quest's rank (First-aid Med+ carves below a
+  monster's rank); no Mounting subquest where it can't happen; Seltas Queen brings her Seltas; no random HP roll;
+  Hunt All monsters that arrive together start apart.
+- DE's Apex monsters and Frenzy: the plugin lends rows of DE's own quest list to the quest being played.
+- Campaigns: the Hub's Campaign button, ranks HR1-HR7, G1-G4 and later EX, random campaigns, export and import.
+- One rank list that scrolls, not two pages with tabs.
+- Campaigns moved from IDs of their own to IDs kept among the custom quests'; only the one in play is in the game.
+- Nakarkos in Low Rank stayed at 1 HP and never died, so it is High Rank and up only.
+- Linux and macOS builds of the maker, built by GitHub.

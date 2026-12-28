@@ -283,3 +283,17 @@ Dah'ren Mohran were tried in test 5 and taken out again in test 8. GU's Lao-Shan
 - **Supply box** (`supply.go`): an edited box goes into the quest's own `supp_<ID>` table; `q<ID>.supply` keeps your
   list and the table it was made from.
 - **Subquests and deliveries** (`sub.go`): the choices, wording and reward tables are those of the game's quests.
+
+## 14. What 1.7 added
+
+- **Campaigns** (`campaign.go`, `campgen.go`, `campshare.go`). They are kept in the mod's `campaigns` folder, their
+  quests under IDs of their own. The one being played is copied into `romfs` at the IDs kept for campaigns
+  (`deploy.go`), with `loc/arc/quest/campaigns.txt` for the plugin: each entry is `ID@place`, place = rank x 20 + n.
+  The IDs depend only on the places, so players with the same campaign have the same ones.
+- **Random campaigns** draw each rank's monsters from a bag (each once before any comes again, unless repeats are
+  allowed), by the mode, the options and the bans.
+- **Rules** from play: Nakarkos from High Rank; Gogmazios' HP capped in Low and High Rank; no random size for
+  one-size monsters; no random HP; Seltas with their Queen; separate start areas in Hunt All (`rules.go`,
+  `seltas.go`, `rewards.go`).
+- **Other systems.** `platform_windows.go`, `platform_darwin.go` and `platform_other.go` (Linux) open the window and
+  show errors; `package.sh` cross-compiles each.

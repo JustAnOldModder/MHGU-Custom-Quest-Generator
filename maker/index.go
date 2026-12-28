@@ -39,6 +39,7 @@ type Index struct {
 	ByID   map[int]*QuestRec // game + DE
 	Res    map[string]string // resource arc path -> an archive that holds it
 	Mine   map[int]*QuestRec // our own quests (the mod folder)
+	Camp   map[int]*QuestRec // our campaigns' quests (campaign.go), in the mod folder too
 	mu     sync.Mutex
 	Mod    []*QuestRec // the other mods' quests (mods.go)
 	ModBad []string    // ones that could not be read
@@ -135,7 +136,7 @@ func readQuestRec(path, src string) (*QuestRec, []string) {
 }
 
 func buildIndex(in *Install) *Index {
-	ix := &Index{ByID: map[int]*QuestRec{}, Res: map[string]string{}, Mine: map[int]*QuestRec{}}
+	ix := &Index{ByID: map[int]*QuestRec{}, Res: map[string]string{}, Mine: map[int]*QuestRec{}, Camp: map[int]*QuestRec{}}
 	scanQuestDir(filepath.Join(in.GameDir, "loc", "arc", "quest"), "game", ix, false)
 	if in.DEDir != "" {
 		scanQuestDir(filepath.Join(in.DEDir, "loc", "arc", "quest"), "de", ix, false)
@@ -152,18 +153,39 @@ func buildIndex(in *Install) *Index {
 	return ix
 }
 
+// our quests: the custom ones in the romfs (the campaign being played has copies there: not those), the campaigns' in
+// their store
 func (ix *Index) rescanMine(in *Install) {
 	ix.mu.Lock()
 	ix.Mine = map[int]*QuestRec{}
 	ix.mu.Unlock()
+	scanQuestDir(filepath.Join(in.StoreDir, "loc", "arc", "quest"), "mine", ix, true)
+	ix.mu.Lock()
+	ix.Camp = map[int]*QuestRec{}
+	for id, r := range ix.Mine {
+		if campIDOK(id) {
+			ix.Camp[id] = r
+		}
+	}
+	ix.Mine = map[int]*QuestRec{}
+	ix.mu.Unlock()
 	scanQuestDir(filepath.Join(in.OutDir, "loc", "arc", "quest"), "mine", ix, true)
+	inGame := readInGame(in)
 	ix.mu.Lock()
 	for id := range ix.Mine {
-		if !ourID(id) {
+		if !ourID(id) || inGame[id] {
 			delete(ix.Mine, id)
 		}
 	}
 	ix.mu.Unlock()
+}
+
+// one of the maker's quests, custom or campaign
+func (ix *Index) rec(id int) *QuestRec {
+	if r := ix.Mine[id]; r != nil {
+		return r
+	}
+	return ix.Camp[id]
 }
 
 // our IDs (the plugin's ranges): 1090000..1090199 Low / High Rank; 1080000.., 1070000.., 1060000.. G Rank;
@@ -214,8 +236,8 @@ func ourID(id int) bool { _, _, ok := slotOf(id); return ok }
 // a G Rank ID
 func gID(id int) bool { s, _, ok := slotOf(id); return ok && s >= 200 && s < arenaSlot }
 
-// an Arena quest's ID
-func arenaID(id int) bool { s, _, ok := slotOf(id); return ok && s >= arenaSlot }
+// an Arena quest's ID (a custom quest's or a campaign quest's)
+func arenaID(id int) bool { s, _, ok := slotOf(id); return ok && s >= arenaSlot || campArena(id) }
 
 // the ID range a quest belongs in (0 Low / High Rank, 1 G Rank, 2 Arena), by slot and by spec
 func rangeOfSlot(s int) int {
