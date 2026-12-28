@@ -1,12 +1,12 @@
 # Builds the plugin and Custom Quest Maker for Windows, Linux and macOS (package.sh).
-#   A version tag (v1.7): a draft release with the zips and the notes in docs/releases/1.7.md, to check and publish.
-#   A push to a release-* branch, or a run by hand: the zips only, as a download on the run's page.
+#   A push to main: also a draft release for the newest version in docs/releases/, with those notes, to check and
+#   publish. Publishing it makes the version's tag. A published release is never changed.
+#   A push to a release-* branch: the zips only, as a download on the run's page.
 name: Build
 
 on:
   push:
-    branches: ["release-*"]
-    tags: ["v*"]
+    branches: [main, "release-*"]
   workflow_dispatch:
 
 permissions:
@@ -35,10 +35,19 @@ jobs:
             dist/*.zip
             dist/MD5SUMS.txt
       - name: Draft release
-        if: github.ref_type == 'tag'
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=${GITHUB_REF_NAME#v}
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Custom Quest $version" \
-            --notes-file "docs/releases/$version.md" dist/*.zip dist/MD5SUMS.txt
+          version=$(basename -a docs/releases/*.md | sed 's/\.md$//' | sort -V | tail -n 1)
+          tag="v$version"
+          draft=$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || true)
+          if [ -z "$draft" ]; then
+            gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Custom Quest $version" \
+              --notes-file "docs/releases/$version.md" dist/*.zip dist/MD5SUMS.txt
+          elif [ "$draft" = true ]; then
+            gh release upload "$tag" dist/*.zip dist/MD5SUMS.txt --clobber
+            gh release edit "$tag" --target "$GITHUB_SHA" --notes-file "docs/releases/$version.md"
+          else
+            echo "$tag is published already: left as it is."
+          fi

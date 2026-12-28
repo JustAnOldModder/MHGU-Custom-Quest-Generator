@@ -4,8 +4,8 @@
 #   Custom_Quest_<version>_Linux.zip         Linux x86-64, the Steam Deck included
 #   Custom_Quest_<version>_Linux_ARM64.zip   Linux ARM64 (cerroverb's fork of MHGURecomp)
 #   Custom_Quest_<version>_macOS.zip         macOS, Apple silicon and Intel (mhvuze's fork)
-# Only the maker differs: the plugin is the same file everywhere. GitHub runs this for every version tag
-# (.github/workflows/build.yml).
+# Only the maker differs: the plugin is the same file everywhere. GitHub runs this on every push to main and to a
+# release-* branch (.github/workflows/build.yml).
 # The releases hold no quests, so that copying one over an older version keeps everyone's own. --with-quests adds
 # the 18 EX hunts in mod/romfs (the ones 1.4 came with).
 # Needs: Rust with cargo-mhgu-forge (cargo install cargo-mhgu-forge), Go 1.22 or later, zip.
