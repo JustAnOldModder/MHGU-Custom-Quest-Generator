@@ -297,3 +297,21 @@ Dah'ren Mohran were tried in test 5 and taken out again in test 8. GU's Lao-Shan
   `seltas.go`, `rewards.go`).
 - **Other systems.** `platform_windows.go`, `platform_darwin.go` and `platform_other.go` (Linux) open the window and
   show errors; `package.sh` cross-compiles each.
+
+## 15. What 1.8 added
+
+- **Restricted Mode** (`restricted.go`, `restrictedserver.go`): makes a character in a save slot from `restricted.bin`
+  (a new character with the kit, without names or the game's own content) plus the event quests, item packs, gift
+  Palicoes and default lines copied from a character already in the save. The game must be closed. What it changes is
+  first copied to `custom-quest-backups` in the save folder, and the name goes in `restricted_characters.txt` for the
+  plugin.
+- **Campaign rewards** (`hyperloot.go`): no Hyper material or ticket before the star of the Hub's first Hyper quest
+  that gives it; older campaigns are changed at start (`campaigns/before-hyper`).
+- **Carve ranks** (`levels.go`): `questData` +0x2E to +0x30 are those of the quest's own rank; older quests are repaired
+  at start (`campaigns/before-levels`).
+- **No small monsters** in the arenas and F. Slayground (`nosmall.go`, `campaigns/before-small`).
+- **Fees and money:** new quests cost nothing; a Hunt all pays one Hunt's reward x 1.5 to 3, a Hunt-A-Thon x 1.5.
+- **Bans** of the random campaign are kept for next time.
+- **Bodies that stay** (`mods.go`): Fatalis, Crimson Fatalis (the game's and 4U's) and White Fatalis, with the same
+  limits as the mods' big monsters.
+- **Frenzy** for Red Khezu and Purple Gypceros only with Definitive Edition 6.1 or newer, read from DE's `mod.json`.

@@ -215,6 +215,9 @@ budget of 200 lines per session; the others are written every time:
 
 ## 11. Building
 
+The target has NEON off (`-neon` in `armv7a-none-eabi.json`): MHGURecomp runs plugin code in its own interpreter,
+which lacks some NEON instructions, and one 1.8 test build crashed on one.
+
 In `plugin/`: `RUSTC_BOOTSTRAP=1 cargo forge build --release`. The project is set up as Forge plugins are:
 target `armv7a-none-eabi.json`, the linker script `link/switch32.ld` (set by `build.rs`), `build-std` for `core` and
 `alloc`.
@@ -302,3 +305,29 @@ campaign (number 0-9 and place) in `campaign_flags.bin`, apart from the custom q
 `loc/arc/quest/campaigns.txt` (`ID@place` entries), and still reads earlier test versions' own campaign IDs.
 
 A Surprise campaign's quest shows from its `q%07d.secret` files until the hunter has played it.
+
+## 16. Restricted Mode, the item shop and the unlocks (1.8)
+
+`restricted.rs` reads the names the maker lists in `nativeNX/restricted_characters.txt`. For those characters no quest
+of the game's answers as open, the counters get empty quest lists (event quests are never asked for), there is no
+Event or Custom Quest tab, and a monster below the game's rank for it gives First-aid Med+ carves (`carve_load`,
+`0x39ad9c`) and no break or capture rewards (`break_rewards`, `0x3a3874`).
+
+`extras/` holds the rest, which began as three separate test mods. A character gets the shop or the unlocks either by
+being restricted or by being named in the mod's `free_shop_character.txt` or `unlock_character.txt`.
+
+| Main | Hook | What |
+|---|---|---|
+| `0x72e294`, `0x72ef60`, `0x72f67c`, `0x72fa18`, `0x72fb04`, `0x72f888` | `shop.rs` | the item shop with Basic, LR, HR and GR tabs (L and R), at twice the selling value |
+| `0x5247c8` | `shop_new` | NEW on what was unlocked, until the cursor has been over it (`shop_new.bin`) |
+| `0x3e77b0` | `character_load` | what was unlocked counts as had once, so the Smithy lists what it makes |
+| `0x3a75c8` | `kill_tally` | the monsters slain or captured: Definitive Edition and mhgu-sdk patch the same instruction, so they are noted here |
+| `0x3c6180` | `quest_end` | a cleared quest unlocks (`shop_unlocks.bin`); a failed or abandoned one doesn't |
+| `0x524040` ... `0x1a68b4` | `arts.rs` | every Hunter Art and canteen dish, only while those menus and picks run, so the save gets no unlock |
+
+## 17. Recent and Favorite quests (1.8)
+
+The Favorites & Recents mod only lets a quest be picked, and only shows its name, when the quest is on one of the
+game's quest tabs. `recents.rs` moves the game's quest lists, right after each board pass, to a bigger block from the
+game's own allocator, with one more list (18) holding our quests, shown on tab 0 in the Hubs, which no screen asks for.
+No game code is patched: without Definitive Edition, MHGURecomp ignores a code patch in that pass.

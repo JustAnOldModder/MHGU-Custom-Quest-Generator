@@ -300,6 +300,20 @@ pub fn screen_buttons() -> Option<(u32, *const u8)> {
     unsafe { if MODE != 0 { Some((ENTRIES as u32, core::ptr::addr_of!(BADGES) as *const u8)) } else { None } }
 }
 
+/// every campaign quest the hunter can choose now, rank by rank
+pub unsafe fn each_open(f: &mut dyn FnMut(u32)) {
+    unsafe {
+        let Some(c) = campaigns().get(CAMP) else { return; };
+        let mut out = [0u32; MAX_LIST];
+        for r in 0..LABELS.len() {
+            if rank_open(c, r) {
+                let n = visible(c, r, &mut out);
+                for &id in &out[..n] { f(id); }
+            }
+        }
+    }
+}
+
 /// the quest list of rank button `list` - 1 (the game asks list code + 1), while we are in a campaign
 pub unsafe fn list(list: u32) -> Option<(u32, u32)> {
     unsafe {
@@ -331,6 +345,7 @@ fn counter_menu(counter: u32, screen: u32) -> u32 {
     unsafe { MODE = 0; MAIN = 0xff; }
     let r = original!(counter, screen);
     unsafe {
+        crate::recents::fill(); // the hunter's open quests, as they are now
         COUNTER = counter;
         if hub() && !campaigns().is_empty() {
             let cur = counter + 0x134c;

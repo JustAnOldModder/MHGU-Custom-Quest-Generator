@@ -1,4 +1,4 @@
-Custom Quest 1.7
+Custom Quest 1.8
 ================
 
 Part of MHGU Custom Quest Generator, by JustAnOldHunter. Free to use,
@@ -10,12 +10,39 @@ Hub's quest counter, and a quest maker to fill both. Clears and NEW marks are
 kept per hunter.
 
 Needs MHGURecomp with Forge (tested on MHGURecomp 0.23.5, Forge 2.0.0).
-Works with MHGU Definitive Edition and the SDK.
+Works with MHGU Definitive Edition (6.1 too) and the SDK.
 
 Install: put the "Custom Quest" folder in MHGURecomp's "mods" folder.
 Updating: copy this folder over the old one. Your quests stay: this zip
 holds no quests (the 18 EX Deviant hunts came with 1.4). Run the maker once
 after updating, then start the game.
+
+New in 1.8
+----------
+- Restricted Mode: a campaign can bring a character of its own, with its own
+  item shop (see Restricted Mode below).
+- Free Shop, Hunt Drops and Unlock All are part of this mod now: delete their
+  folders from "mods".
+- New quests cost nothing to take. A Hunt all pays one Hunt's reward x 1.5, 2,
+  2.5 or 3 (2 to 5 monsters), a Hunt-A-Thon x 1.5.
+- The maker remembers your bans, and keeps a rank's Key Quests one fewer than
+  its quests at most.
+- Campaign quests only reward Hyper materials from the rank the game first
+  gives them.
+- A quest for a monster the game has no quest of at its rank now carves and
+  gathers at the quest's own rank (G Rank Nakarkos gave High Rank materials
+  before).
+- No small monsters in the arenas, F. Slayground included.
+- Custom and campaign quests show by name in the Favorites & Recents mod's
+  lists and can be taken from there.
+- Fatalis, Crimson Fatalis (the game's and 4U's) and White Fatalis leave their
+  bodies behind: no Hunt-A-Thon and no Ahtal-Ka for them, and in a Hunt all
+  they come in last (two at most, together). A quest you made before with one
+  of them anywhere else: open it and save it again.
+- Frenzy for Red Khezu and Purple Gypceros (Definitive Edition 6.1 or newer).
+- Compatible with MHGU Definitive Edition 6.1.
+The maker repairs your quests and campaigns when it opens; the files as they
+were are copied to folders in "campaigns".
 
 New in 1.7
 ----------
@@ -83,6 +110,9 @@ Making quests
 2. Choose the rank, the objective, the monsters and the map. Zenny, HR points
    and the monsters' stats are balanced from the game's own quests; untick
    "Balance from the game's own quests" to set them yourself.
+   Quests cost nothing to take. A Hunt all pays one Hunt's reward of its rank
+   x 1.5, 2, 2.5 or 3 (2, 3, 4 or 5 monsters), a Hunt-A-Thon x 1.5. Quests
+   made before keep their old fee and reward.
    Ranks: 1-3 stars Low Rank, 4-7 stars High Rank, G1-G4, EX and Musou in
    G Rank. EX is above G4 and is balanced like the game's EX Deviant quests;
    Musou is EX with every monster's HP and attack rows at the top of the
@@ -117,6 +147,95 @@ Campaigns
 2. "Play this campaign" puts it in the game; "Turn off" takes it out. They are
    kept in this folder's "campaigns" folder.
 3. In the game: Hub quest counter, Campaign.
+The Urgent is one of a rank's quests, so the Key Quests are one fewer than the
+quests at most; a random campaign lowers the number by itself.
+Campaign quests only reward Hyper materials from the rank the game's own Hub
+quests first give them (HR6, HR7, G2, G3 or G4). Campaigns made before this are
+changed when the maker starts; the quests as they were go to
+"campaigns\before-hyper".
+
+Restricted Mode
+---------------
+A new campaign can bring a character of its own, for a run without the game's
+quests. Tick "Make a new restricted character" when you create the campaign
+(your own quests or a random one), type a name and choose a save slot. A slot
+in use is replaced by the new character; the maker asks first.
+
+That character:
+- starts at HR 13 (no cap) with 5,000z, Bulldrome and Jaggi armor (both hunter
+  types), the Petrified weapon of every weapon type at Lv4 and 10 of every
+  decoration;
+- sees campaign quests only: none of the game's, no Event Quests and no
+  Custom Quests;
+- gets the shop described below, which grows with its hunts, and every Hunter
+  Art and canteen dish.
+The other slots stay as they are.
+
+A monster the game doesn't have at a quest's rank (Valstrax or Deviljho in Low
+Rank, Fatalis in Low or High Rank) carves only First-aid Med+ for that
+character, and its part breaks and capture give nothing. Balanced random
+campaigns leave such monsters out; Chaotic ones and your own campaigns can have
+them.
+
+- Close the game first, and have made any character in it once: the new one
+  takes the game's event quests and item packs from a character you have.
+- What changes in the save folder is first copied to its
+  "custom-quest-backups" folder, a replaced character included.
+- Restricted characters are told apart by name (they are listed in
+  romfs\nativeNX\restricted_characters.txt), so don't give a normal character
+  the same name. The x next to a name in the maker's Restricted Mode box makes
+  it a normal character again.
+- With friends, each one needs their own. To play someone else's campaign with
+  it, make your character first (with any new campaign of yours), then import
+  theirs.
+
+The shop
+The item shop (village market and Guild Store) has tabs. Press L or R to change
+tab; the box at the bottom names them. A tab appears once it holds something.
+Everything costs twice what it sells for (half that while the game has a sale
+on). Items that sell for nothing, mostly tickets, cost 1z.
+- Basic: consumables, ammo, coatings, tools, traps and bombs, plants,
+  mushrooms, fish and armor spheres.
+- LR, HR, GR: the materials your hunts have unlocked. Each one is listed once,
+  in the lowest of the three tabs it belongs to:
+  - the Low Rank material set (small monsters, tickets, ores, bugs, common
+    bones, fangs, claws, eggs and sacs, and so on) from the start, and the High
+    Rank and G Rank sets once you clear a quest of that rank or higher;
+  - the materials of every large monster you slay or capture in a cleared
+    quest, for that quest's rank and the ranks below (a High Rank hunt counts
+    for Low Rank too, a G Rank hunt for all three). A rank the game doesn't
+    have the monster at gives nothing (Valstrax starts in HR; Gogmazios and
+    Tigerstripe Zamtrios count only in G Rank). DE's monsters are included,
+    other mods' monsters are not. A failed or abandoned quest unlocks nothing.
+  - A Deviant also counts as its base monster (a Redhelm Arzuros unlocks the
+    Arzuros materials too). Any Deviant gives Irregular Bone, and from High
+    Rank Irregular Stoutbone.
+  - A Seltas Queen also unlocks the Seltas materials, and a Desert Seltas
+    Queen the Desert Seltas ones.
+  - Dalamadur, Shah Dalamadur, Dah'ren Mohran, Rusted Kushala Daora and Apex
+    Tidal Najarala, which campaigns can't have, unlock nothing.
+  - Hyper materials join HR and GR as the campaign reaches HR6, HR7, G2, G3
+    and G4.
+Account items (the ones turned into zenny when a quest ends), Paw Pass and VE
+tickets, Dense Marcoal, Rusted Fragment and dummy items are never sold.
+An unlocked material counts as one you have had, so the Smithy lists what is
+made from it. Nothing is put in your item box.
+A newly unlocked item shows NEW in its tab until your cursor goes over it. What
+the shop has from the start never does.
+The unlocks are kept in the save folder (shop_unlocks.bin, and shop_new.bin for
+the NEW marks).
+
+These also work without Restricted Mode, each for one character of your own.
+In romfs\nativeNX make a text file, type the character's name in it, save and
+restart the game:
+  free_shop_character.txt    the shop and its unlocks
+  unlock_character.txt       every Hunter Art and canteen dish
+(A hunt_drops_character.txt made before does the same as
+free_shop_character.txt.)
+
+Free Shop, Hunt Drops and Unlock All used to be mods of their own. Delete
+their folders from "mods" (move a name file you made into this folder's
+romfs\nativeNX first).
 
 Online
 ------
@@ -133,6 +252,9 @@ Online
 
 Notes
 -----
+- With the Favorites & Recents mod, custom and campaign quests show in its
+  Recent and Favorite lists at the Hub and can be taken from there. One that
+  isn't open (another campaign's, say) shows as its number.
 - Quest IDs of your own quests: 1090000-1090059 (Low and High Rank),
   1080000-1080199 and 1070000-1070199 (G Rank), 1020100-1020149 (Arena).
   The campaign in the game uses 1090060-1090199, 1060000-1060099 and

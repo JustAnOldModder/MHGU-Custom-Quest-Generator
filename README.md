@@ -16,6 +16,7 @@ reward, HR points and the monsters' stats from the game's own quests.
 - A Custom Quest tab after Event in the Hub's Low Rank, High Rank and G Rank quests, in the starter Hub and in the
   Hunters' Pub, with up to 60 Low / High Rank, 400 G Rank and 50 Arena quests of your own.
 - Campaigns: quest chains over the ranks HR1 to HR7, G1 to G4 and EX, made by hand or at random (see below).
+- Restricted Mode: a campaign with a new character of its own and a shop that grows as it hunts (see below).
 - A Randomize button in the quest editor.
 - Clear check marks and NEW marks for each hunter on the save.
 - Ranks 1-3 stars (Low), 4-7 stars (High), G1-G4, EX and Musou. EX is above G4 and is balanced like the game's EX
@@ -35,6 +36,21 @@ reward, HR points and the monsters' stats from the game's own quests.
 - Up to two requirements from the game's own list: Hunter Rank, a weapon type, Blademasters or Gunners only, a
   Hunting Style, No armor/talismans, On-site items only, No Prowlers, a player limit and more.
 - Online: only the host needs the mod for a custom quest (some options excepted, see below).
+
+## New in 1.8
+
+- Restricted Mode: a campaign can bring a character of its own, with an item shop that grows as it hunts (see below).
+- New quests cost nothing to take. A Hunt all pays one Hunt's reward × 1.5, 2, 2.5 or 3, a Hunt-A-Thon × 1.5.
+- Frenzy for Red Khezu and Purple Gypceros with MHGU Definitive Edition 6.1 or newer. Compatible with 6.1.
+- Fatalis, Crimson Fatalis (the game's and 4U's) and White Fatalis leave their bodies behind: no Hunt-A-Thon and no
+  Ahtal-Ka for them, and in a Hunt all they come in last (two at most, together). A quest made before with one of them
+  anywhere else needs opening and saving again.
+- A quest for a monster the game has no quest of at its rank now carves and gathers at the quest's own rank (G Rank
+  Nakarkos gave High Rank materials before). The maker repairs existing quests when it opens and keeps the old files in
+  `campaigns/before-levels`.
+- Campaign quests only reward Hyper materials from the rank where the game first gives them.
+- The maker remembers your ban lists. Custom and campaign quests show by name in the Favorites & Recents mod's lists.
+- No small monsters in the arenas, F. Slayground included.
 
 ## New in 1.7
 
@@ -80,11 +96,11 @@ Each needs its own monster mod, and those mods may not be fully compatible with 
 
 ## Requirements
 
-- Monster Hunter Generations Ultimate 1.4.0 on MHGURecomp with Forge (tested on MHGURecomp 0.23.5 and Forge 2.0.0).
+- Monster Hunter Generations Ultimate 1.4.0 on MHGURecomp (tested on MHGURecomp 0.23.5).
 - The maker runs on Windows, where it opens in a Microsoft Edge window or in the default browser, and on Linux
   (the Steam Deck in Desktop Mode too). Builds for the community forks of MHGURecomp (macOS, Linux ARM64) are
   included. Only the Windows maker has been used with the game so far.
-- Optional: MHGU Definitive Edition (tested with 6.0) for its monsters and maps. Works alongside the MHGU SDK
+- Optional: MHGU Definitive Edition (tested with 6.0 and 6.1) for its monsters and maps. Works alongside the MHGU SDK
   (tested with v8).
 
 ## Install
@@ -93,10 +109,10 @@ Each needs its own monster mod, and those mods may not be fully compatible with 
 
    | System | File |
    |---|---|
-   | Windows | `Custom_Quest_1.7.zip` |
-   | Linux, Steam Deck | `Custom_Quest_1.7_Linux.zip` |
-   | Linux ARM64 | `Custom_Quest_1.7_Linux_ARM64.zip` |
-   | macOS | `Custom_Quest_1.7_macOS.zip` |
+   | Windows | `Custom_Quest_1.8.zip` |
+   | Linux, Steam Deck | `Custom_Quest_1.8_Linux.zip` |
+   | Linux ARM64 | `Custom_Quest_1.8_Linux_ARM64.zip` |
+   | macOS | `Custom_Quest_1.8_macOS.zip` |
 
 2. Put its `Custom Quest` folder in MHGURecomp's `mods` folder.
 
@@ -109,7 +125,8 @@ The 18 EX Deviant hunts that came with 1.4 stay as they are; to get them on a ne
 1. Run `Custom Quest Maker` in the `Custom Quest` folder. It finds the game and DE by itself (if it can't, or if it
    doesn't start on Linux or macOS, see the release's `README.txt`).
 2. Choose the rank, the objective, the monsters and the map. The reward, HR points and stats are balanced from the
-   game's own quests; untick "Balance from the game's own quests" to set them yourself.
+   game's own quests; untick "Balance from the game's own quests" to set them yourself. Quests cost nothing to take.
+   A Hunt all pays one Hunt's reward of its rank × 1.5, 2, 2.5 or 3 (2 to 5 monsters), a Hunt-A-Thon × 1.5.
 3. Add up to two requirements if you like.
 4. Save, then restart the game.
 
@@ -121,6 +138,25 @@ in the release has more notes.
 In the maker, **+ New campaign** makes one (your own quests or a random one) and **Import a campaign** takes a shared
 .zip. **Play this campaign** puts it in the game, under **Campaign** at the Hub quest counter; **Turn off** takes it
 out. Campaigns are kept in the mod folder's `campaigns` folder.
+
+Campaign quests only reward Hyper materials from the rank the game's own Hub quests first give them (HR6, HR7, G2, G3
+or G4). Campaigns made by 1.7 or earlier are changed when the maker starts; the quests as they were go to
+`campaigns/before-hyper`.
+
+## Restricted Mode
+
+A new campaign (your own quests or a random one) can bring a character of its own: tick **Make a new restricted
+character**, type a name and choose a save slot, with the game closed. A slot in use is replaced (the maker asks first).
+That character starts at HR 13 (no cap) with Bulldrome and Jaggi armor, Lv4 Petrified weapons and 10 of every
+decoration, and sees campaign quests only: none of the game's, no Event Quests and no Custom Quests. It starts with
+5,000z and gets every Hunter Art and canteen food. Its item shop sells at twice each item's selling value and has tabs
+(L and R): basic supplies, plus LR, HR and GR tabs that fill with the materials of what it hunts, each listed once in
+the lowest tab it belongs to. A monster the game doesn't have at a quest's rank (Valstrax in Low Rank, Fatalis in Low
+or High Rank) carves only First-aid Med+ for it, and its part breaks and capture give nothing. The other slots are not
+changed, and what the maker changes in the save folder is first copied to its `custom-quest-backups` folder.
+
+The shop and the Hunter Art and canteen unlocks can also be given to one normal character each, by name: see the
+release's `README.txt`.
 
 ## Online
 

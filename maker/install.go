@@ -4,6 +4,7 @@ package main
 // <MHGURecomp>/data/nativeNX (MHGURecomp's own layout), DE is the mod folder that has romfs/nativeNX/mhgu_de.
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,20 +28,66 @@ type Install struct {
 }
 
 type settings struct {
-	GameDir string `json:"gameDir,omitempty"`
-	DEDir   string `json:"deDir,omitempty"`
+	GameDir string   `json:"gameDir,omitempty"`
+	DEDir   string   `json:"deDir,omitempty"`
+	SaveDir string   `json:"saveDir,omitempty"` // the folder that holds save_0, if not where MHGURecomp keeps it
+	Bans    banLists `json:"bans"`              // the random campaign's bans, as last left in the maker
+}
+
+// what a random campaign leaves out: monster IDs, map IDs and quest types (campgen.go)
+type banLists struct {
+	Monsters []int    `json:"monsters"`
+	Maps     []int    `json:"maps"`
+	Types    []string `json:"types"`
 }
 
 func settingsPath(mod string) string { return filepath.Join(mod, "Custom Quest Maker settings.json") }
 
+// parseSettings reads the settings file into v; single backslashes in a Windows path are taken as typed
+func parseSettings(b []byte, v any) error {
+	b = bytes.TrimPrefix(b, []byte("\xef\xbb\xbf")) // (Notepad's byte order mark)
+	if err := json.Unmarshal(b, v); err != nil {
+		return json.Unmarshal([]byte(strings.ReplaceAll(string(b), `\`, `\\`)), v)
+	}
+	return nil
+}
+
 func loadSettings(mod string) settings {
 	var s settings
 	if b, err := os.ReadFile(settingsPath(mod)); err == nil {
-		if json.Unmarshal(b, &s) != nil { // single backslashes in a Windows path
-			json.Unmarshal([]byte(strings.ReplaceAll(string(b), `\`, `\\`)), &s)
-		}
+		parseSettings(b, &s)
 	}
 	return s
+}
+
+// saveBans keeps the bans for the next time, leaving the file's other lines as they are
+func saveBans(mod string, bans banLists) error {
+	all := map[string]json.RawMessage{}
+	b, err := os.ReadFile(settingsPath(mod))
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+	case err != nil:
+		return err
+	case len(bytes.TrimSpace(b)) == 0:
+	default: // (a file that can't be read is left alone, not overwritten)
+		if err := parseSettings(b, &all); err != nil {
+			return fmt.Errorf("%s can't be read (%v), so the bans weren't saved", settingsPath(mod), err)
+		}
+	}
+	v, err := json.Marshal(bans)
+	if err != nil {
+		return err
+	}
+	all["bans"] = v
+	out, err := json.MarshalIndent(all, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := settingsPath(mod) + ".tmp"
+	if err := os.WriteFile(tmp, out, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, settingsPath(mod))
 }
 
 func isDir(p string) bool {

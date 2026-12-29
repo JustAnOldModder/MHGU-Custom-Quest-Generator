@@ -17,8 +17,9 @@ type MonInfo struct {
 	Ranks    []int  `json:"ranks"`   // rank tiers (1, 3, 5) of those quests
 	Targets  int    `json:"targets"` // quests where it is the target
 	Icon     int    `json:"icon"`
-	HyperOK  bool   `json:"hyperOK"`  // the game has it Hyper
-	FrenzyOK bool   `json:"frenzyOK"` // DE has its Frenzy
+	HyperOK  bool   `json:"hyperOK"`            // the game has it Hyper
+	FrenzyOK bool   `json:"frenzyOK"`           // DE has its Frenzy
+	Frenzy61 bool   `json:"frenzy61,omitempty"` // only from DE 6.1
 	Deviant  bool   `json:"deviant"`
 	BaseHP   int    `json:"baseHP,omitempty"`    // hpbase.go
 	Fixed    int    `json:"fixed,omitempty"`     // the only map it works on (fixedStage)
@@ -442,13 +443,14 @@ func buildCatalog(ix *Index, names *Names) *Catalog {
 		if em&0x1000 != 0 { // a small monster
 			continue
 		}
-		m := &MonInfo{Em: em, Stages: sortedKeys(sts), Ranks: sortedKeys(monRanks[em]), HyperOK: hyper[em], FrenzyOK: frenzyEms[em],
-			Deviant: em>>8 == 4, Fixed: fixedStage[em], OwnMap: randomStage[em], NoCap: c.slayOnly(em)}
+		m := &MonInfo{Em: em, Stages: sortedKeys(sts), Ranks: sortedKeys(monRanks[em]), HyperOK: hyper[em], FrenzyOK: c.frenzyOK(em),
+			Deviant: em>>8 == 4, Fixed: fixedStage[em], OwnMap: randomStage[em], NoCap: c.slayOnly(em), Stays: gameBodyStays[em]}
+		m.Frenzy61 = m.FrenzyOK && frenzySince61[em]
 		if _, ok := names.DE[em]; ok {
 			if deExcluded[em] {
 				continue
 			}
-			m.DE, m.Stays = true, deBodyStays[em]
+			m.DE = true
 		} else if _, ok := emRegistry[em]; !ok {
 			continue
 		}
@@ -803,6 +805,17 @@ type AutoQuest struct {
 
 func roundTo(v float64, step int) int { return int(v/float64(step)+0.5) * step }
 
+// moneyRate: a quest's money, as a multiple of a single hunt's of its star
+func moneyRate(objective string, n int) float64 {
+	switch objective {
+	case "all":
+		return 1 + 0.5*float64(max(n, 1)-1)
+	case "huntathon":
+		return 1.5
+	}
+	return 1
+}
+
 func (c *Catalog) auto(star int, objective string, ems []int, carts int) AutoQuest {
 	musou := star == musouStar // (EX's balance, the monsters' HP and attack at the table's last, a gold crown)
 	if musou {
@@ -817,13 +830,14 @@ func (c *Catalog) auto(star int, objective string, ems []int, carts int) AutoQue
 	}
 	a := AutoQuest{Minutes: 50, Carts: carts}
 	if sd, _, ok := nearestStar(c.single, star); ok {
-		fee, reward, hrp := float64(median(sd.fee)), float64(median(sd.reward)), float64(median(sd.hrp))
+		reward, hrp := float64(median(sd.reward)), float64(median(sd.hrp))
 		if n > 1 {
-			fee *= c.multiRatio(n, 1)
-			reward *= c.multiRatio(n, 2)
 			hrp *= c.multiRatio(n, 3)
 		}
-		a.Fee, a.Reward, a.HRP = roundTo(fee, 50), faintReward(roundTo(reward, 100), carts), roundTo(hrp, 10)
+		// no contract fee; a Hunt all pays a single hunt's money x 1.5, 2, 2.5, 3 for 2 to 5 monsters, a
+		// Hunt-a-thon x 1.5
+		reward *= moneyRate(objective, n)
+		a.Fee, a.Reward, a.HRP = 0, faintReward(roundTo(reward, 100), carts), roundTo(hrp, 10)
 		a.Requirement, a.Start = mode(sd.entry), mode(sd.start)
 		z := [3][]int{}
 		for _, v := range sd.zako {

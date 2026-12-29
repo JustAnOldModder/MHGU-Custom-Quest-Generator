@@ -11,7 +11,7 @@
     "linker": "rust-lld",
     "linker-flavor": "gnu-lld",
     "abi": "eabi",
-    "features": "+v8,+crc,+crypto",
+    "features": "+v8,+crc,-neon",
     "max-atomic-width": 64,
     "panic-strategy": "abort",
     "relocation-model": "pic",

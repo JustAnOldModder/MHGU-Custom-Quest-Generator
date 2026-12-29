@@ -11,8 +11,8 @@ import (
 // maps where the Mounting subquest can't happen: Forlorn Citadel and the mods' Frontier and Elzelion arenas
 var noMountStage = map[int]bool{27: true, 70: true, 71: true}
 
-// the arenas (Arena, V. Slayground, the mods' Frontier and Elzelion arenas): no small monsters there
-var noSmallStage = map[int]bool{9: true, 10: true, 70: true, 71: true}
+// the arenas (Arena, V. Slayground, F. Slayground, the mods' Frontier and Elzelion arenas): no small monsters there
+var noSmallStage = map[int]bool{9: true, 10: true, 15: true, 70: true, 71: true}
 
 const (
 	farcaster     = 77

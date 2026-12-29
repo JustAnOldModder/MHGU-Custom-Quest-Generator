@@ -22,7 +22,7 @@ import (
 //go:embed ui.html
 var uiHTML string
 
-const version = "1.7"
+const version = "1.8"
 
 type App struct {
 	in        *Install
@@ -34,9 +34,12 @@ type App struct {
 	mu        sync.Mutex // one change at a time
 	moved     []string   // quests moved to their event IDs at start
 	campMoved []string   // an earlier version's campaigns taken into the campaigns folder
+	held      int        // campaign quests whose later Hyper materials were taken out at start (hyperloot.go)
 	restored  []string   // quests whose missing loose files were written back at start
 	moveErr   string
 	fixed     []string  // quests whose reward was rounded at start (one faint too many otherwise)
+	levels    []int     // quests whose carve ranks were set right at start (levels.go)
+	small     int       // quests whose small monsters were taken out at start (nosmall.go)
 	conns     int       // open event streams (the page holds one while it is open)
 	ever      bool      // a page has connected
 	zero      time.Time // when the last stream closed
@@ -116,10 +119,10 @@ func (a *App) init() map[string]any {
 		campErr = "The campaigns could not be read: " + err.Error()
 	}
 	return map[string]any{"monsters": mons, "stages": a.cat.Stages, "requirements": req, "quests": a.mine(),
-		"campaigns": camps, "campaignError": campErr,
+		"campaigns": camps, "campaignError": campErr, "bans": loadSettings(a.in.ModDir).Bans,
 		"spawn": spawnSplits(), "nando": nando, "game": a.in.GameDir, "de": de, "out": a.in.OutDir, "store": a.in.StoreDir,
 		"gameQuests": len(a.ix.Quests), "version": version, "moved": a.moved, "campMoved": a.campMoved, "restored": a.restored, "moveError": a.moveErr,
-		"fixed": a.fixed, "arenaStages": a.mk.arenaStages(), "arenaError": arenaErr, "gearError": gearErr}
+		"fixed": a.fixed, "levels": a.levels, "small": a.small, "held": a.held, "arenaStages": a.mk.arenaStages(), "arenaError": arenaErr, "gearError": gearErr}
 }
 
 func (a *App) writeJSON(w http.ResponseWriter, v any) {
@@ -156,6 +159,21 @@ func (a *App) handler() http.Handler {
 		})
 	}
 	api("/api/init", func(w http.ResponseWriter, r *http.Request) { a.writeJSON(w, a.init()) })
+	api("/api/bans", func(w http.ResponseWriter, r *http.Request) { // the random campaign's bans, kept for next time
+		var bans banLists
+		if err := json.NewDecoder(r.Body).Decode(&bans); err != nil {
+			a.fail(w, err)
+			return
+		}
+		a.mu.Lock()
+		err := saveBans(a.in.ModDir, bans)
+		a.mu.Unlock()
+		if err != nil {
+			a.fail(w, err)
+			return
+		}
+		a.writeJSON(w, bans)
+	})
 	api("/api/gear", func(w http.ResponseWriter, r *http.Request) {
 		if a.mk.gear == nil {
 			a.fail(w, a.mk.gearErr)
@@ -305,6 +323,7 @@ func (a *App) handler() http.Handler {
 		a.writeJSON(w, out)
 	})
 	a.campRoutes(api)
+	a.restrictedRoutes(api)
 	return mux
 }
 

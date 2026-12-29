@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/json"
 	"math"
 	"os"
 	"path/filepath"
@@ -14,11 +15,12 @@ import (
 )
 
 type Names struct {
-	Monster map[string][]string // lang -> monsterName entries
-	QMsg    map[string][]string // lang -> questMessage entries
-	DE      map[int]*DEMonster  // DE em_id -> monster
-	Nando   [][8]float32        // em_nando_tbl: per stat row, HP / attack / ... multipliers
-	Sizes   map[int][6]float32  // em_size_scale_data by registry index: base cm, mini, silver, gold, quest min, max
+	Monster   map[string][]string // lang -> monsterName entries
+	QMsg      map[string][]string // lang -> questMessage entries
+	DE        map[int]*DEMonster  // DE em_id -> monster
+	DEVersion string              // DE's version, "" when it cannot be read
+	Nando     [][8]float32        // em_nando_tbl: per stat row, HP / attack / ... multipliers
+	Sizes     map[int][6]float32  // em_size_scale_data by registry index: base cm, mini, silver, gold, quest min, max
 }
 
 type DEMonster struct {
@@ -87,6 +89,7 @@ func loadNames(in *Install) *Names {
 		}
 	}
 	if in.DEDir != "" {
+		n.DEVersion = deVersion(in.DEDir)
 		files, _ := filepath.Glob(filepath.Join(in.DEDir, "mhgu_de", "*.bin"))
 		for _, f := range files {
 			if m := readDEMonster(f); m != nil {
@@ -95,6 +98,19 @@ func loadNames(in *Install) *Names {
 		}
 	}
 	return n
+}
+
+// DE's version, from the mod.json it ships at its mod folder's root, beside romfs/ (deDir is romfs/nativeNX)
+func deVersion(deDir string) string {
+	b, err := os.ReadFile(filepath.Join(filepath.Dir(filepath.Dir(deDir)), "mod.json"))
+	if err != nil {
+		return ""
+	}
+	var m struct{ ID, Version string }
+	if json.Unmarshal(bytes.TrimPrefix(b, []byte("\xef\xbb\xbf")), &m) != nil || !strings.HasSuffix(m.ID, "definitive-edition") {
+		return ""
+	}
+	return m.Version
 }
 
 func cstr(b []byte, o int) string {
