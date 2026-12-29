@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -695,7 +696,7 @@ func (m *Maker) validate(s *Spec) error {
 			hyperOK = mi.HyperOK
 		}
 		b.Hyper = b.Hyper && hyperOK // (Hyper only where the game has the monster Hyper)
-		if !frenzyEms[b.Em] || b.Frenzy < 0 || b.Frenzy > frzLater {
+		if !m.cat.frenzyOK(b.Em) || b.Frenzy < 0 || b.Frenzy > frzLater {
 			b.Frenzy = 0
 		}
 		b.Aura = encodeAura(b.Em, b.Hyper, b.Enraged) // (its options in the quest's byte 3: special.go)
@@ -996,7 +997,11 @@ func (m *Maker) build(s *Spec) (*built, error) {
 	}
 	q.set8(0x1b, s.Requirement2)
 	q.set8(0x1c, 0) // both requirements must be met (main 0x3a3514: 0 and, 1 or)
-	if old == nil || rankTier(old.QD) != rank {
+	if arena == nil {
+		if old == nil || levelTier(old.QD) != rank { // (the carve and gathering levels: levels.go)
+			setLevels(q, tpl.QD, rank)
+		}
+	} else if old == nil || rankTier(old.QD) != rank {
 		for i := 0; i < 3; i++ {
 			q.set8(0x2e+i, tpl.QD.u8(0x2e+i))
 		}
@@ -1331,6 +1336,26 @@ func (m *Maker) build(s *Spec) (*built, error) {
 				return nil, err
 			}
 			ownSets[linkPath(k, link[k])] = d
+		}
+	}
+	if s.campID != 0 { // (a campaign's quest: no Hyper material before its rank, hyperloot.go)
+		made, held, err := m.holdHyper(id, gameStar(s.Star), &link, func(p string) ([]byte, error) {
+			if d := ownSets[p]; d != nil {
+				return d, nil
+			}
+			if old != nil {
+				if d, err := entryOf(old.File, p); err == nil {
+					return d, nil
+				}
+			}
+			return m.ix.resource(p)
+		}, tpl)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(ownSets, made)
+		if held {
+			note("rewards: Hyper materials that the game only gives at a later rank are left out")
 		}
 	}
 	var ents []ArcEntry

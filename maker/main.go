@@ -56,13 +56,22 @@ func main() {
 	mk.gear, mk.gearErr = loadGear(in)
 	old, oerr := mk.migrateCampaigns() // (first: the earlier versions' campaigns were in the romfs)
 	cerr := mk.syncCampaigns()
+	held, herr := mk.holdCampaignLoot() // (campaign quests of an earlier maker: hyperloot.go)
+	if len(held) > 0 && cerr == nil {
+		cerr = mk.syncCampaigns() // (their Surprise copies, anew)
+	}
 	back, rerr := mk.restoreLoose()
 	moved, merr := mk.migrate()
 	freed, kerr := mk.freeKeptSlots()
 	fixed, ferr := mk.fixRewards()
+	levels, lerr := mk.fixLevels()
+	small, serr := mk.fixSmall()
+	if len(small) > 0 && serr == nil {
+		serr = mk.syncCampaigns() // (their Surprise copies, anew)
+	}
 	derr := mk.deploy()
 	moved = append(moved, freed...)
-	for _, e := range []error{oerr, rerr, cerr, kerr, ferr, derr} {
+	for _, e := range []error{oerr, rerr, cerr, herr, kerr, ferr, lerr, serr, derr} {
 		if merr == nil {
 			merr = e
 		}
@@ -89,13 +98,19 @@ func main() {
 		for _, f := range fixed {
 			fmt.Println("reward fixed:", f)
 		}
+		if len(held) > 0 {
+			fmt.Println("Hyper materials taken out of campaign rewards:", held)
+		}
+		if len(small) > 0 {
+			fmt.Println("small monsters taken out:", small)
+		}
 		fmt.Println(r.id)
 		for _, n := range append(r.notes, textWarnings(&s)...) {
 			fmt.Println("note:", n)
 		}
 		return
 	}
-	app := &App{in: in, ix: ix, names: names, cat: cat, mk: mk, token: newToken(), moved: moved, campMoved: old, fixed: fixed, restored: back}
+	app := &App{in: in, ix: ix, names: names, cat: cat, mk: mk, token: newToken(), moved: moved, campMoved: old, fixed: fixed, levels: levels, small: len(small), held: len(held), restored: back}
 	if merr != nil {
 		app.moveErr = merr.Error()
 	}

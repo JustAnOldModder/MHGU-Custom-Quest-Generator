@@ -6,8 +6,8 @@ Custom Quest Maker, a desktop program that makes the quests for that tab.
 
 These files say how the mod works, which problems came up while it was made, how each was fixed, and what the
 final files are. The builds were tested in game by the author, JustAnOldHunter, with a friend for the online tests (the Linux and
-macOS makers of 1.7 not yet). All work was done in December 2026: 1.4 on the 23rd, 1.5 on the 24th, 1.6 on the
-26th, 1.7 from the 26th to the 28th.
+macOS makers not yet). All work was done in December 2026: 1.4 on the 23rd, 1.5 on the 24th, 1.6 on the
+26th, 1.7 from the 26th to the 28th, 1.8 on the 28th and 29th.
 
 ## The setup
 
@@ -15,17 +15,17 @@ macOS makers of 1.7 not yet). All work was done in December 2026: 1.4 on the 23r
 |---|---|
 | Game | Monster Hunter Generations Ultimate 1.4.0 |
 | Runner | MHGURecomp 0.23.5 (Windows), with Forge 2.0.0 |
-| Tested with | MHGU Definitive Edition 6.0, 0-mhgu-sdk v8, and the rest of the author's mods (30 in the last test) |
+| Tested with | MHGU Definitive Edition 6.0 and 6.1, 0-mhgu-sdk v8, and the rest of the author's mods (30 in the last test) |
 | Online tests | two players on MHGURecomp's hub server: a friend with no mods, then the same friend with DE |
 
 Addresses: "main `0x...`" is an offset from the start of the game's code (main sits at `0x00200000` in
 MHGURecomp's logs). The plugin's hooks are given as these offsets.
 
-## The release files: Custom Quest 1.7
+## The release files: Custom Quest 1.8
 
 GitHub builds them when the version lands on `main` (`.github/workflows/build.yml`), with their checksums in
-`MD5SUMS.txt`, into a draft release: `Custom_Quest_1.7.zip` (Windows), `_Linux.zip`, `_Linux_ARM64.zip` and `_macOS.zip`. Only the maker
-differs between them; `cq.nro` (plugin build 48) is the same.
+`MD5SUMS.txt`, into a draft release: `Custom_Quest_1.8.zip` (Windows), `_Linux.zip`, `_Linux_ARM64.zip` and `_macOS.zip`. Only the maker
+differs between them; `cq.nro` (plugin build 61) is the same.
 
 ## The files of Custom Quest 1.6
 
@@ -116,7 +116,7 @@ mod's romfs, and the quests are files next to it.
 | Old IDs (moved to the new ones by the maker) | 10800-10999, 11500-11999 (Hub IDs, up to test 21), 1190000-1190499 (test 21) |
 | Quest list places | 2048 + slot (2048-2847) |
 | Counter tabs | the Hub's 8, 9 and 10 (star codes 7, 8, 9), which have no board in either Hub |
-| Save files | `custom_quest_flags.bin` (custom quests) and `campaign_flags.bin` (campaigns) in the save folder |
+| Save files | `custom_quest_flags.bin` (custom quests), `campaign_flags.bin` (campaigns), `shop_unlocks.bin` and `shop_new.bin` (the item shop) in the save folder |
 | Online image | 0x1C00 bytes (7168): 8 bytes of header and the packed quest archive |
 
 The game, DE and the SDK use none of these quest IDs: the game's event quests are 101xxxx, 102xxxx, 111xxxx and
@@ -130,6 +130,7 @@ The game, DE and the SDK use none of these quest IDs: the game's event quests ar
   most of it; the maker warns.
 - Clears and NEW marks are kept per hunter name: two hunters with the same name share them. The file keeps 16
   hunters; a 17th replaces the first one in it.
+- Restricted characters are told apart by name too, so a normal character with the same name is restricted as well.
 - The title, client and description you type go into all 7 languages as written. The objective, failure, monster
   and subquest lines are the game's own, in each language.
 - Requirements are the game's own (`Quest_Files.md` 6). A "Low / High / G Rank gear only" rule was not added: the

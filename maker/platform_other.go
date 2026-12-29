@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 )
 
 // the default browser; without xdg-open the address is printed instead
@@ -28,4 +30,15 @@ func fatal(msg string) {
 		}
 	}
 	os.Exit(1)
+}
+
+// whether MHGURecomp is running (it keeps the save in memory and writes it back)
+func gameRunning() bool {
+	comms, _ := filepath.Glob("/proc/[0-9]*/comm")
+	for _, c := range comms {
+		if b, err := os.ReadFile(c); err == nil && strings.TrimSpace(string(b)) == "mhgurecomp" {
+			return true
+		}
+	}
+	return false
 }

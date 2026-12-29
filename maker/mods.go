@@ -44,12 +44,13 @@ var modStageNames = map[int]string{70: "Frontier arena (map 70)", 71: "Elzelion'
 // the second body of a mod's monster, as its own quests have it (like Dalamadur's tail): filled by the catalog
 var modPartner = map[int]int{}
 
-// DE monsters whose bodies stay too (the user's test of 4U's Crimson Fatalis, 2026-12-28)
-var deBodyStays = map[int]bool{0x60d: true}
+// the game's and DE's monsters whose bodies stay too: Fatalis, Crimson Fatalis, White Fatalis and 4U's Crimson
+// Fatalis (the user's choice, 2026-12-29; 4U's was tested first, 2026-12-28)
+var gameBodyStays = map[int]bool{0xd: true, 0x10d: true, 0x20d: true, 0x60d: true}
 
 // whether a monster's body never disappears, so nothing can spawn after it
 func (c *Catalog) bodyStays(em int) bool {
-	return c.mods[em] != nil && modBodyStays[em] || deBodyStays[em]
+	return c.mods[em] != nil && modBodyStays[em] || gameBodyStays[em]
 }
 
 // mod monsters that must be there from the start: spawned after another monster, they stay idle (the user's test of
@@ -245,7 +246,7 @@ func (c *Catalog) modBody(main Boss, body *Boss) {
 
 // What the mods' monsters can't do (the user's choice, 2026-12-25): be Hyper (they have no Hyper) or Always Enraged, or
 // be captured (NoCap, as the Elder Dragons: the maker warns; a new monster that can be gets it here). Those whose bodies
-// stay (modBodyStays) have no Hunt-A-Thon, and in Hunt all large monsters:
+// stay (modBodyStays, and the game's own in gameBodyStays) have no Hunt-A-Thon, and in Hunt all large monsters:
 //   - an Estrellian comes in last, with its butterfly (which must be in the quest: without it the Arbiter's summoned
 //     butterflies respawn every frame until the game crashes), so one per quest and at most 3 others;
 //   - a start-only one (Elzelion, Howling Zinogre, Supremacy Doragyurosu, Voljang) can't be spawned after another, so

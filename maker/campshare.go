@@ -300,7 +300,9 @@ func (m *Maker) importCampaign(data []byte, replace bool) (importResult, error) 
 	for r := range ranks {
 		ranks[r] = r
 	}
-	return res, m.showRank(c, ranks...)
+	_, herr := m.holdCampaignLoot() // (one made by an earlier maker: hyperloot.go)
+	_, lerr := m.fixLevels()        // (and levels.go)
+	return res, errors.Join(herr, lerr, m.showRank(c, ranks...))
 }
 
 // no campaign in the game

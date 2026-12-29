@@ -270,3 +270,27 @@ Made and tested from 26 to 28 December 2026.
 - Campaigns moved from IDs of their own to IDs kept among the custom quests'; only the one in play is in the game.
 - Nakarkos in Low Rank stayed at 1 HP and never died, so it is High Rank and up only.
 - Linux and macOS builds of the maker, built by GitHub.
+
+## 15. Custom Quest 1.8 (maker 1.7.1 tests 1-13 and 1.8 tests 14-15, plugin builds 49-61)
+
+Made and tested on 28 and 29 December 2026.
+
+- Every hunter art and canteen dish, a free item shop and the materials of each hunt began as three mods of their own,
+  then went into the plugin. The shop ended up selling at twice each item's value, with LR, HR and GR tabs that fill as
+  the character hunts, and NEW on what was just unlocked.
+- Restricted Mode: a campaign can bring a character of its own. The game keeps a character's money twice: a new one
+  showed 0z until the maker wrote the wallet too.
+- The shop's lists were corrected from the author's review: each item in one tab only, Deviants counting as their base
+  monster, Seltas Queens as their Seltas, no account or pass items.
+- Great Jaggi's materials did not unlock after a slay (the author's log): DE and mhgu-sdk patch the same instruction of
+  the kill count, so the plugin notes the kills itself (plugin 58).
+- Recent and Favorite quests showed our quests' numbers: our quests are now also on a list of the game's own.
+- G Rank Nakarkos gave High Rank materials: a quest for a monster the game has no quest of at its rank kept the other
+  rank's carve level. The maker writes the quest's own and repairs older quests.
+- Campaign quests gave Hyper materials earlier than the game does: they are held back to the game's rank.
+- DE's quests on DE's own maps lent their spawn points to the game's maps of the same number.
+- Small monsters spawned in F. Slayground: taken out of every arena.
+- New quests cost nothing to take, and Hunt all and Hunt-A-Thon pay more.
+- A test build crashed on a NEON instruction MHGURecomp's interpreter lacks: the plugin is built without NEON.
+- Fatalis, Crimson Fatalis and White Fatalis leave their bodies behind; Frenzy for Red Khezu and Purple Gypceros with
+  DE 6.1.

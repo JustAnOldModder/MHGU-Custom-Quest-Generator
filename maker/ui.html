@@ -331,11 +331,27 @@ input.bad { border-color: var(--bad); }
       </div>
       <div class="hint">Hard Urgent: each Urgent Quest is a Hunt all of 5 monsters. Always Enraged, Hyper and Frenzy: quests can have these states; the % is the chance each monster gets it. Repeated monsters: the same monster can come again within a rank, and twice or more in one Hunt all (Ahtal-Ka, Seltas Queen, mod monsters and bodies that stay still come once a quest). Every quest is a Hunt, Capture, Hunt-A-Thon or Hunt all (no Arena quests; the Fortress only for Lao-Shan Lung; Nakarkos and Amatsu only on their own maps; Ahtal-Ka and Gogmazios only on Forlorn Citadel; Nakarkos never in Low Rank), with the maker's balance for its rank.</div>
       <div class="sub">Banned from the random quests</div>
+      <div class="hint">These are remembered for your next campaign, also after closing the maker.</div>
       <div class="row">
         <div class="field"><label for="banmon">Monsters</label><select id="banmon"></select><div class="chips" id="banmons"></div></div>
         <div class="field"><label for="banmap">Maps</label><select id="banmap"></select><div class="chips" id="banmaps"></div></div>
         <div class="field"><label for="bantype">Quest types</label><select id="bantype"></select><div class="chips" id="bantypes"></div></div>
       </div>
+    </div>
+    <div class="card">
+      <h2>Restricted Mode</h2>
+      <label class="check"><input type="checkbox" id="crmode"> Make a new restricted character for this campaign</label>
+      <div class="hint">It starts at HR 13 (no cap) with 5,000z, Bulldrome and Jaggi armor, Lv4 Petrified weapons, 10 of every decoration and all Hunter Arts and canteen foods. Its item shop sells at twice each item's selling value and gains the materials of what it hunts. It sees the campaign's quests only: none of the game's, no Event Quests and no Custom Quests. A monster the game doesn't have at a quest's rank (Valstrax in Low Rank) only carves First-aid Med+ for it, and its part breaks and capture give nothing. Your other characters stay as they are.</div>
+      <div id="crfields" style="display:none; margin-top:10px">
+        <div class="row">
+          <div class="field"><label for="crname">Character name</label><input type="text" id="crname" maxlength="10"></div>
+          <div class="field"><label for="crslot">Save slot</label><select id="crslot"></select></div>
+          <div class="field"><label>Hunter</label><div class="seg" id="crgender"><button data-v="m" class="on">Male</button><button data-v="f">Female</button></div></div>
+        </div>
+        <div class="hint" id="crsave"></div>
+        <div class="notes" id="crwarn" style="display:none"></div>
+      </div>
+      <div id="crlist" style="display:none; margin-top:10px"><div class="hint">Restricted characters (× makes one a normal character again):</div><div class="chips" id="crchips"></div></div>
     </div>
     <button class="btn primary" id="cmake">Create campaign</button>
   </section>
@@ -765,8 +781,9 @@ function renderStars() {
     (spec.star === MUSOU ? " Musou: above EX. The monsters' HP and attack rows start at their maximum (with Balance off you can change them) and each is the largest gold crown it can be, unless you change its size. The game shows it as an EX quest." : "");
 }
 
-// a mod's monster: its body stays, so it comes in last in Hunt all, one of them or two together (the maker's checkMod)
-function isMod(em) { return !!(monByEm[em] || {}).stays; } // (a mod monster whose body stays)
+// a monster whose body stays (Fatalis, the mods' big ones): it comes in last in Hunt all, one of them or two together
+// (the maker's checkMod)
+function isMod(em) { return !!(monByEm[em] || {}).stays; } // (its body stays, a mod's or the game's)
 function modCount() { return spec.bosses.filter(b => isMod(b.em)).length; }
 const QUEEN_MATE = { 0x45: 0x4c, 0x145: 0x14c }; // Seltas Queen and Desert Seltas Queen: each brings its Seltas
 function queenNeedsPlace() { return spec.bosses.some(b => QUEEN_MATE[b.em] && !spec.bosses.some(o => o.em === QUEEN_MATE[b.em])); }
@@ -848,7 +865,7 @@ function renderMons() {
       ? "Ahtal-Neset comes with Ahtal-Ka, as in the game's own Ahtal-Ka quests: the maker adds it, so this quest takes at most 4 monsters. They come in last, together, once the others are down, and the quest is complete when Ahtal-Ka falls."
       : "Ahtal-Neset comes with Ahtal-Ka, as in the game's own Ahtal-Ka quests: the maker adds it.");
     if (b.enraged && !m.mod) warn.push(ENRAGED_NOTE);
-    if (b.frenzy && m.frenzyOK) warn.push("Frenzy: the quest needs MHGU Definitive Edition installed, and every player needs the plugin.");
+    if (b.frenzy && m.frenzyOK) warn.push(`Frenzy: the quest needs MHGU Definitive Edition ${m.frenzy61 ? "6.1 or newer " : ""}installed, and every player needs the plugin.`);
     d.innerHTML = `
       <div class="head"><span class="tag">${tag}</span><select data-k="em">${monOptions(b.em)}</select>
         ${m.hyperOK ? `<label class="check"><input type="checkbox" data-k="hyper" ${b.hyper ? "checked" : ""}> Hyper</label>` : ""}
@@ -1001,7 +1018,7 @@ function areaField(b) {
     <select data-k="area">${areas.map(a => `<option value="${a}"${a === sel ? " selected" : ""}>Area ${a}${own.includes(a) ? " *" : ""}</option>`).join("")}</select></div></div>
     <div class="hint">Where it is when the quest starts. * = an area the game's own quests start it in on this map; in the others it uses another monster's spawn point.</div>`;
 }
-const NO_SMALL = [9, 10, 70, 71]; // the arenas: no small monsters there
+const NO_SMALL = [9, 10, 15, 70, 71]; // the arenas: no small monsters there (rules.go)
 function smallHint() {
   const no = NO_SMALL.includes(spec.stage) || !!spec.arena;
   $("small").disabled = no;
@@ -1558,6 +1575,13 @@ const FORTRESS = 26;
 const KINDS = ["Quest", "Key Quest", "Urgent Quest"];
 let reveal = -1;            // the campaign whose hidden details are shown
 const bans = { mon: [], map: [], type: [] };
+// the bans are kept in the maker's settings file; saved one after the other, so the last change wins
+let bansSaved = Promise.resolve();
+function saveBans() {
+  const now = { monsters: [...bans.mon], maps: [...bans.map], types: [...bans.type] };
+  bansSaved = bansSaved.then(() => api("/api/bans", now))
+    .catch(e => setMsg("The ban list could not be saved: " + e.message, "err"));
+}
 function campStar(r) { return r === RANK_EX ? 116 : r < 7 ? r + 1 : 11 + r - 7; }
 function campBy(slot) { return (D.campaigns || []).find(c => c.slot === slot); }
 function campSize(c) { return c.ranks.reduce((n, r) => n + r.length, 0); }
@@ -1693,6 +1717,41 @@ function onCampChange(e) {
   if (t.dataset.kind) campDo("/api/camp/kind", { slot: curCamp, id: +t.dataset.kind, kind: +t.value });
 }
 
+// ---- Restricted Mode: a new character for the campaign (restricted.go)
+let restricted = null; // the save's slots, what is missing, the restricted characters
+
+async function loadRestricted() {
+  try { restricted = (await api("/api/restricted/info")).restricted; renderRestricted(); }
+  catch (e) { setMsg(e.message, "err"); }
+}
+
+function renderRestricted() {
+  const on = $("crmode").checked, r = restricted;
+  $("crfields").style.display = on ? "" : "none";
+  if (!r) return;
+  const sel = $("crslot"), was = +sel.value;
+  sel.innerHTML = (r.slots.length ? r.slots : [1, 2, 3].map(slot => ({ slot, used: false }))).map(s =>
+    `<option value="${s.slot}">Slot ${s.slot}: ${s.used ? `replace ${esc(s.name)} (HR ${s.hr}, ${s.hours} h)` : "empty"}</option>`).join("");
+  const free = r.slots.filter(s => !s.used).map(s => s.slot);
+  // the slot picked stays; else the first empty one (all in use: slot 1, asked about before it is replaced)
+  sel.value = was || (free.length ? free[0] : 1);
+  $("crsave").textContent = `Close the game first. Save folder: ${r.saveDir}. What changes is copied to its custom-quest-backups folder.`;
+  const warn = [];
+  if (r.problem) warn.push(r.problem.charAt(0).toUpperCase() + r.problem.slice(1) + ".");
+  warn.push(...(r.warnings || []));
+  $("crwarn").textContent = warn.join(" ");
+  $("crwarn").style.display = warn.length ? "" : "none";
+  const names = r.restricted || [];
+  $("crlist").style.display = names.length ? "" : "none";
+  $("crchips").innerHTML = names.map(n => `<span class="chip">${esc(n)}<button data-unrestrict="${esc(n)}" title="Make it a normal character">\u00d7</button></span>`).join("");
+}
+
+async function unrestrict(name) {
+  if (!confirm(`Make \u201c${name}\u201d a normal character again? It keeps what it has, and sees the game's quests after a restart of the game.`)) return;
+  try { restricted = (await api("/api/restricted/remove", { name })).restricted; renderRestricted(); }
+  catch (e) { setMsg(e.message, "err"); }
+}
+
 // ---- a new campaign
 function segValue(id) { return document.querySelector(`#${id} button.on`).dataset.v; }
 function segPick(id, v) { document.querySelectorAll(`#${id} button`).forEach(b => b.className = b.dataset.v === v ? "on" : ""); }
@@ -1706,8 +1765,11 @@ function newCampaign() {
   dirty = false; campQ = null;
   setMsg("");
   showView("newcamp");
-  $("cname").value = "";
+  $("cname").value = $("crname").value = "";
+  $("crmode").checked = false; segPick("crgender", "m");
+  $("crslot").innerHTML = ""; restricted = null; // (so the slot picked is the first empty one, not the last one used)
   renderNewCamp(); renderList();
+  renderRestricted(); loadRestricted();
   $("cname").focus();
 }
 
@@ -1726,10 +1788,21 @@ function renderNewCamp() {
   list("type", "bantype", "bantypes", "a quest type", ["hunt", "capture", "huntathon", "all"], t => OBJNAMES[t]);
 }
 
+// the Urgent Quest is one of a rank's quests: Key Quests can be all the others at most
+function fitKeys() {
+  const q = id => clampInt($(id).value, 1, 20, 20);
+  const qmin = q("qmin"), qmax = Math.max(qmin, q("qmax"));
+  for (const [id, most] of [["kmin", qmin - 1], ["kmax", qmax - 1]]) {
+    $(id).max = most;
+    if (+$(id).value > most) $(id).value = most;
+  }
+}
+
 function readRandom() {
   const n = (id, lo, hi, keep) => { const v = clampInt($(id).value, lo, hi, keep); $(id).value = v; return v; };
   const qmin = n("qmin", 1, 20, 20), qmax = Math.max(qmin, n("qmax", 1, 20, 20));
-  const kmin = n("kmin", 0, 19, 7), kmax = Math.max(kmin, n("kmax", 0, 19, 7));
+  fitKeys();
+  const kmin = n("kmin", 0, qmin - 1, 7), kmax = Math.max(kmin, n("kmax", 0, qmax - 1, 7));
   $("qmax").value = qmax; $("kmax").value = kmax;
   return { quests: [qmin, qmax], keys: [kmin, kmax], ex: $("cex").checked, balanced: segValue("cmode") === "balanced", hardUrgent: $("chard").checked,
     enraged: $("cenraged").checked, hyper: $("chyper").checked, frenzy: $("cfrenzy").checked, de: $("cde").checked, mods: $("cmods").checked,
@@ -1741,7 +1814,17 @@ async function makeCampaign() {
   const name = $("cname").value.trim();
   if (!name) { setMsg("The campaign needs a name.", "err"); $("cname").focus(); return; }
   const random = segValue("ckind") === "random" ? readRandom() : null;
-  busy = true; $("cmake").disabled = true;
+  const hunter = $("crmode").checked ? { name: $("crname").value.trim(), slot: +$("crslot").value, female: segValue("crgender") === "f" } : null;
+  if (hunter && !hunter.name) { setMsg("The restricted character needs a name.", "err"); $("crname").focus(); return; }
+  busy = true; $("cmake").disabled = true; setMsg("");
+  if (hunter) { // (what can't work stops it before anything is made)
+    try { restricted = (await api("/api/restricted/check", hunter)).restricted; }
+    catch (e) { setMsg(e.message.charAt(0).toUpperCase() + e.message.slice(1) + ".", "err"); busy = false; $("cmake").disabled = false; loadRestricted(); return; }
+    const old = restricted.slots.find(s => s.slot === hunter.slot && s.used);
+    if (old && !confirm(`Slot ${old.slot} holds \u201c${old.name}\u201d (HR ${old.hr}, ${old.hours} h). Replace it with \u201c${hunter.name}\u201d? The save is copied to the backups folder first.`)) {
+      busy = false; $("cmake").disabled = false; renderRestricted(); return;
+    }
+  }
   let slot = null;
   try {
     const r = await api("/api/camp/new", { name, random, hideKeys: $("chidekeys").checked, surprise: $("csurprise").checked });
@@ -1757,11 +1840,21 @@ async function makeCampaign() {
       D.campaigns = p.campaigns;
       r.warning = p.warning;
     }
+    let made = "", failed = "";
+    if (hunter) {
+      setMsg("Making the character...");
+      try {
+        const x = await api("/api/restricted/create", hunter);
+        made = ` \u201c${x.name}\u201d is in save slot ${hunter.slot}.`;
+        if (x.restricted.warnings) made += " " + x.restricted.warnings.join(" ");
+      } catch (e) { failed = e.message; }
+    }
     busy = false;
     openCampaign(slot, 0);
     const c = campBy(slot);
-    campMsg(r, random ? `Campaign \u201c${c.name}\u201d made: ${plural(campSize(c))}. Restart the game to see it.`
-      : `Campaign \u201c${c.name}\u201d made: add its quests.`);
+    if (failed) setMsg(`Campaign \u201c${c.name}\u201d made, but not the character: ${failed}.`, "err");
+    else campMsg(r, (random ? `Campaign \u201c${c.name}\u201d made: ${plural(campSize(c))}. Restart the game to see it.`
+      : `Campaign \u201c${c.name}\u201d made: add its quests.`) + made);
   } catch (e) {
     setMsg(e.message, "err");
     if (slot !== null && random) { // (all of it or none)
@@ -1805,16 +1898,22 @@ function wireCampaigns() {
   $("cbback").onclick = () => { if (campQ) openCampaign(campQ.slot, campQ.rank); };
   for (const id of ["ckind", "cmode"])
     $(id).addEventListener("click", e => { const b = e.target.closest("button"); if (b) { segPick(id, b.dataset.v); renderNewCamp(); } });
+  $("crgender").addEventListener("click", e => { const b = e.target.closest("button"); if (b) segPick("crgender", b.dataset.v); });
+  $("crmode").addEventListener("change", () => { renderRestricted(); if ($("crmode").checked) $("crname").focus(); });
   $("newcamp").addEventListener("change", e => {
     const kind = { banmon: "mon", banmap: "map", bantype: "type" }[e.target.id];
-    if (kind && e.target.value !== "") { bans[kind].push(kind === "type" ? e.target.value : +e.target.value); renderNewCamp(); }
+    if (kind && e.target.value !== "") { bans[kind].push(kind === "type" ? e.target.value : +e.target.value); saveBans(); renderNewCamp(); }
     else if (["cenraged", "chyper", "cfrenzy"].includes(e.target.id)) renderNewCamp();
+    else if (["qmin", "qmax", "kmin", "kmax"].includes(e.target.id)) fitKeys();
   });
   $("newcamp").addEventListener("click", e => {
+    const u = e.target.closest("button[data-unrestrict]");
+    if (u) { unrestrict(u.dataset.unrestrict); return; }
     const b = e.target.closest("button[data-unban]");
     if (!b) return;
     const kind = b.dataset.unban, v = kind === "type" ? b.dataset.v : +b.dataset.v;
     bans[kind] = bans[kind].filter(x => x !== v);
+    saveBans();
     renderNewCamp();
   });
   $("cmake").onclick = makeCampaign;
@@ -1871,6 +1970,7 @@ async function start() {
   try { D = await api("/api/init"); }
   catch (e) { $("info").textContent = "Could not load: " + e.message; return; }
   D.monsters.forEach(m => monByEm[m.em] = m);
+  bans.mon = D.bans.monsters || []; bans.map = D.bans.maps || []; bans.type = D.bans.types || [];
   $("ver").textContent = "v" + D.version;
   $("info").textContent = `${D.monsters.length} monsters, ${D.stages.length} maps, from ${D.gameQuests} of the game's quests` + (D.de ? ` (with ${D.de})` : "") +
     ` \u00b7 mod monsters: ${D.monsters.filter(m => m.mod).map(m => m.name).join(", ") || "none found"}`;
@@ -1883,6 +1983,9 @@ async function start() {
     if (D.restored && D.restored.length) parts.push(`${D.restored.length} quest(s) had missing files, now restored (without them the game hangs while loading): ` + D.restored.join(", "));
     if (D.campMoved && D.campMoved.length) parts.push("Campaigns are now kept in the mod's campaigns folder, and the one you play is copied into the game. " + D.campMoved.join(", ") + ". Everyone who plays online needs this version.");
     if (D.moved && D.moved.length) parts.push(`${D.moved.length} quest(s) moved to new IDs, which can be played online without the mod: ` + D.moved.join(", "));
+    if (D.small) parts.push(`${D.small} quest(s) had small monsters on a map that no longer has them (F. Slayground and the arenas); they were taken out. The quests as they were are in the campaigns\\before-small folder.`);
+    if (D.held) parts.push(`${D.held} campaign quest(s): Hyper materials that the game only gives at a later rank were taken out of their rewards. The quests as they were are in the campaigns\\before-hyper folder.`);
+    if (D.levels && D.levels.length) parts.push(`${D.levels.length} quest(s) carved or gathered at another rank than their own (for example G Rank Nakarkos gave High Rank materials); they now use their own rank. The quests as they were are in the campaigns\\before-levels folder.`);
     if (D.fixed && D.fixed.length) parts.push(`${D.fixed.length} quest(s) had one faint too many (the game adds one unless the reward is a multiple of 100 z per faint); their reward was rounded: ` + D.fixed.join(", "));
     if (parts.length) setMsg(parts.join("\n"), bad ? "err" : "ok");
   }

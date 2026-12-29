@@ -1,5 +1,7 @@
 package main
 
+import "fmt"
+
 // DE facts the maker needs that DE's files do not say (from DE's allocations.toml):
 
 // DE's quests that run on another map than their stage byte names (DE's stage aliases: Battlequarters, Heaven's
@@ -9,16 +11,40 @@ var deAliasQuests = map[int]bool{738: true, 744: true, 841: true, 10445: true, 1
 	11256: true, 11372: true, 11383: true, 11385: true, 11391: true, 11392: true, 11394: true, 11395: true, 11396: true,
 	11427: true, 11428: true, 11491: true, 11492: true, 11494: true, 11495: true, 11496: true,
 	// newer DE: Oroshi Kirin's and White Monoblos's Everwood quests (stage 24)
-	1074: true, 11154: true, 1076: true, 11155: true}
+	1074: true, 11154: true, 1076: true, 11155: true,
+	// DE 6.0 and 6.1: the other quests of its monsters on Sunken Hollow, Heaven's Mount, Everwood, Tower Summit and
+	// Battlequarters (the night Dunes has the Dunes' layout: not listed)
+	740: true, 10554: true, 11141: true, 1077: true, 1073: true, 1080: true, 10683: true, 11153: true, 10579: true,
+	11297: true, 11296: true}
 
 // the monsters DE has Frenzy states for (the states 1 to 5 of its own list's rows, read from DE 6.0's subsdk1)
 var frenzyEms = map[int]bool{}
+
+// and those it has them for from 6.1 only: Red Khezu and Purple Gypceros (their start rows in DE's module/frenzy.c)
+var frenzySince61 = map[int]bool{0x103: true, 0x109: true}
 
 func init() {
 	for _, e := range []int{0x1, 0x2, 0x3, 0x5, 0xf, 0x10, 0x11, 0x12, 0x13, 0x15, 0x17, 0x20, 0x2b, 0x39, 0x3d, 0x3f, 0x41, 0x42, 0x43,
 		0x44, 0x45, 0x46, 0x4c, 0x4d, 0x101, 0x102, 0x105, 0x113, 0x115, 0x120, 0x139, 0x141, 0x142, 0x143, 0x145, 0x146, 0x14c, 0x207} {
 		frenzyEms[e] = true
 	}
+	for e := range frenzySince61 {
+		frenzyEms[e] = true
+	}
+}
+
+// whether DE, as installed, has a Frenzy for the monster (a DE whose version cannot be read counts as a current one)
+func (c *Catalog) frenzyOK(em int) bool {
+	return frenzyEms[em] && !(frenzySince61[em] && olderThan(c.names.DEVersion, 6, 1))
+}
+
+// whether version v ("6.0.1", "6.1.0-pre.2") reads as older than major.minor
+func olderThan(v string, major, minor int) bool {
+	var a, b int
+	if n, _ := fmt.Sscanf(v, "%d.%d", &a, &b); n != 2 {
+		return false
+	}
+	return a < major || a == major && b < minor
 }
 
 // DE monsters left out: the tail halves of Dalamadur and Shah Dalamadur (a second boss of their quests, added for

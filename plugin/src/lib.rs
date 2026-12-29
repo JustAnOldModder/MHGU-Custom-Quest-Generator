@@ -1,4 +1,4 @@
-//! Custom Quest (plugin build 46, campaign quests of their own): a "Custom Quest" tab after Event in each Hub rank (Low, High, G).
+//! Custom Quest (plugin build 61, campaign quests of their own): a "Custom Quest" tab after Event in each Hub rank (Low, High, G).
 //! Tabs: the Hub's unused star codes 7 / 8 / 9 (tab IDs 8 / 9 / 10, no board in the Hub's row) get boards of our own.
 //! Quests: event IDs 1090000..1090199 (Low / High), 1080000..1080199, 1070000..1070199, 1060000..1060099 (G),
 //! 1020100..1020199 (Arena quests, any rank), appended to the game's quest list at fixed indexes (2048 + slot) so
@@ -10,6 +10,9 @@ use forge::log::prelude::*;
 
 mod campaign;
 mod cquest;
+mod extras;
+mod recents;
+mod restricted;
 use campaign::{counter_draw, counter_menu, counter_state};
 use cquest::quest_lookup;
 
@@ -133,9 +136,10 @@ unsafe fn hub() -> bool {
 /// board builder pass 0x3ba8fc(boards): our boards start empty, as the game's do
 #[forge::hook(offset = 0x3ba8fc)]
 fn board_build(boards: u32) -> u32 {
-    unsafe { COUNT = [0; 3]; }
+    unsafe { COUNT = [0; 3]; recents::before_pass(); }
     let r = original!(boards);
     unsafe {
+        recents::board_pass(boards);
         if logok() { info!("board pass: ours low {} high {} G {}", COUNT[0], COUNT[1], COUNT[2]); }
     }
     r
@@ -166,12 +170,17 @@ fn board_put(boards: u32, id: u32, star: u32, record: u32) -> u32 {
 fn qlist(mgr: u32, tab: u32) -> u32 {
     unsafe {
         if let Some((ids, _)) = campaign::list(tab) { return ids; }
+        let restricted = restricted::on();
         if (8..=10).contains(&tab) && hub() {
             let b = (tab - 8) as usize;
-            return if COUNT[b] > 0 { BOARD[b].as_ptr() as u32 } else { 0 };
+            return if COUNT[b] > 0 && !restricted { BOARD[b].as_ptr() as u32 } else { 0 };
         }
+        let r = original!(mgr, tab);
+        // Restricted Mode: none of the game's lists (event quests are never asked whether they are open). A list
+        // another mod puts in a tab's place (Recent Quests) stays.
+        if restricted && recents::games_list(mgr, r) { return 0; }
+        r
     }
-    original!(mgr, tab)
 }
 
 /// list count 0x3bc9f8(mgr, tab) -> u16
@@ -179,9 +188,15 @@ fn qlist(mgr: u32, tab: u32) -> u32 {
 fn qcount(mgr: u32, tab: u32) -> u32 {
     unsafe {
         if let Some((_, n)) = campaign::list(tab) { return n; }
-        if (8..=10).contains(&tab) && hub() { return COUNT[(tab - 8) as usize] as u32; }
+        let restricted = restricted::on();
+        if (8..=10).contains(&tab) && hub() { return if restricted { 0 } else { COUNT[(tab - 8) as usize] as u32 }; }
+        if restricted {
+            // (an emptied list has no entries: see qlist)
+            let list: extern "C" fn(u32, u32) -> u32 = core::mem::transmute((main_() + 0x3bc96c) as usize);
+            if list(mgr, tab) == 0 { return 0; }
+        }
+        original!(mgr, tab)
     }
-    original!(mgr, tab)
 }
 
 /// rank tab list 0x783b48(counter, screen, flag): screen +0x59 rank kind (1 Hub low, 3 Hub high, 4 G),
@@ -190,7 +205,15 @@ fn qcount(mgr: u32, tab: u32) -> u32 {
 fn rank_tabs(counter: u32, screen: u32, flag: u32) -> u32 {
     let r = original!(counter, screen, flag);
     unsafe {
-        if hub() {
+        if restricted::on() {
+            // the star tabs only: the Event and new-event buttons (codes 14 up, after the stars) go
+            let n = (ld8(screen + 0x60) as i8).clamp(0, 8) as u32;
+            let stars = (0..n).take_while(|&i| ld8(screen + 0x61 + i) < 14).count() as u32;
+            if stars != n {
+                st8(screen + 0x60, stars as u8);
+                tab_cursor(counter, screen, stars);
+            }
+        } else if hub() {
             let kind = ld8(screen + 0x59) as i8;
             let code: u8 = match kind { 1 => 7, 3 => 8, 4 => 9, _ => 0 };
             if code != 0 && COUNT[(code - 7) as usize] > 0 {
@@ -199,24 +222,30 @@ fn rank_tabs(counter: u32, screen: u32, flag: u32) -> u32 {
                     st8(screen + 0x61 + n as u32, code);
                     st8(screen + 0x60, (n + 1) as u8);
                     st8(screen + n as u32 + 0x115c, badge((code - 7) as usize));
-                    // the builder set the tab cursor (counter + 0x1370) for the old count at its end (0x783f48):
-                    // set it again for the new count and put it back on the selected tab
-                    let m = main_();
-                    let cur = counter + 0x1370;
-                    let init: extern "C" fn(u32, u32, u32, u32) = core::mem::transmute((m + 0x54edec) as usize);
-                    init(cur, (n + 1) as u32, 1, 0);
-                    let cols = ld8(counter + 0x137e) as u32;
-                    let sel = ld8(screen + 0x1178) as u32;
-                    if cols != 0 {
-                        core::ptr::write_unaligned((counter + 0x1380) as *mut u16, (sel / cols) as u16);
-                        st8(counter + 0x137d, (sel % cols) as u8);
-                    }
+                    tab_cursor(counter, screen, (n + 1) as u32);
                     if logok() { info!("rank kind {}: Custom Quest tab added (entry {})", kind, n); }
                 }
             }
         }
     }
     r
+}
+
+/// the builder set the tab cursor (counter + 0x1370) for its own count at its end (0x783f48): set it again for `n`
+/// tabs and put it back on the selected one
+unsafe fn tab_cursor(counter: u32, screen: u32, n: u32) {
+    unsafe {
+        let cur = counter + 0x1370;
+        let init: extern "C" fn(u32, u32, u32, u32) = core::mem::transmute((main_() + 0x54edec) as usize);
+        init(cur, n, 1, 0);
+        let cols = ld8(counter + 0x137e) as u32;
+        let mut sel = ld8(screen + 0x1178) as u32;
+        if sel >= n { sel = 0; }
+        if cols != 0 {
+            core::ptr::write_unaligned((counter + 0x1380) as *mut u16, (sel / cols) as u16);
+            st8(counter + 0x137d, (sel % cols) as u8);
+        }
+    }
 }
 
 static TITLE: &[u8] = b"Custom Quest\0";
@@ -250,12 +279,14 @@ fn list_header(gui: u32, a1: u32, header: u32, a3: u32, s0: u32, s1: u32, s2: u3
 #[forge::hook(offset = 0x3b2174)]
 fn quest_open_script(mgr: u32, id: u32) -> u32 {
     if any(id) { return 1; }
+    if restricted::on() { return 0; }
     original!(mgr, id)
 }
 
 #[forge::hook(offset = 0x54af8c)]
 fn quest_open(id: u32, tab: u32, screen: u32) -> u32 {
     if any(id) { return 1; }
+    if restricted::on() { return 0; }
     original!(id, tab, screen)
 }
 
@@ -290,6 +321,18 @@ fn tab_row(gui: u32, sel: u32, flag: u32, first: u32, last: u32, badges: u32, ha
             return r;
         }
         let base = badges.wrapping_sub(0x1198);
+        if base > 0x1000 && restricted::on() {
+            // no new-event button, and the Event button the game draws after the stars hidden again
+            let r = original!(gui, sel, flag, first, last, badges, 0);
+            let k = ld8(base + 0x9c) as u32;
+            if flag == 0 && k < 8 {
+                let m = main_();
+                let vis: Vis = core::mem::transmute((m + 0x56e528) as usize);
+                vis(gui, ld32(m + 0x163_5138 + 4 * k), 0);
+                vis(gui, ld32(m + 0x163_5118 + 4 * k), 0);
+            }
+            return r;
+        }
         if hub() && base > 0x1000 {
             let kind = ld8(base + 0x95) as i8;
             let want: u8 = match kind { 1 => 7, 3 => 8, 4 => 9, _ => 0xff };
@@ -324,6 +367,7 @@ fn tab_row(gui: u32, sel: u32, flag: u32, first: u32, last: u32, badges: u32, ha
 #[forge::hook(offset = 0xb84114)]
 fn msg(gmd: u32, index: u32) -> u32 {
     if let Some(t) = campaign::help_text(index) { return t.as_ptr() as u32; }
+    if let Some(t) = extras::help_text(index) { return t.as_ptr() as u32; }
     let r = original!(gmd, index);
     if (33..=35).contains(&index) && r != 0 {
         unsafe {
@@ -1289,24 +1333,76 @@ fn tired_gain(this: u32, amount: u32) {
 // ---------------------------------------------------------------------------------------------------------------
 // Carves below a monster's rank. A rank the monster has no carve table for holds a placeholder: one First-aid Med (item
 // 1716) at 100 %. Our quests can bring a monster below its rank, so the placeholder gives First-aid Med+ (1717) there.
-// 0x39ad9c loads a carve table (enemy\\hagi\\hagi_s*): the file's +4.. goes to the object's +0x68.., so the 80 entries
-// {count / chance, item} at file +26 are at +0x82, their items at +0x84 + 4 k.
+// Many monsters have a real table below their rank too, often with High Rank parts in the Low Rank one. For a
+// Restricted Mode character every carve of a monster below the game's rank for it (in the running quest) gives
+// First-aid Med+, and its break and capture rewards are none.
+// 0x39ad9c loads a carve table (enemy\\hagi\\hagi_sN_emXXX_YY, its resource path at +8): the file's +4.. goes to the
+// object's +0x68.., so the 80 entries {chance, count, item} at file +26 are at +0x82, their items at +0x84 + 4 k.
 // ---------------------------------------------------------------------------------------------------------------
 const FIRST_AID: u16 = 1716;
 const FIRST_AID_PLUS: u16 = 1717;
+
+// the game's monsters with no Low Rank quest: High and G Rank only, then G Rank only (event quests agree). The
+// others have all three ranks. Of DE's monsters only Apex Seregios (845) has a real table below its quests' rank
+const HIGH_UP: [u16; 35] = [
+    4, 5, 7, 10, 21, 23, 33, 34, 36, 38, 42, 43, 44, 49, 50, 55, 58, 65, 67, 69, 70, 76, 86, 513, 514, 1026, 1042,
+    1056, 1061, 1069, 1081, 1090, 1104, 1303, 1323,
+];
+const G_ONLY: [u16; 14] = [
+    12, 13, 88, 269, 525, 845, 1031, 1044, 1103, 1105, 1106, 1107, 1343, 1351,
+];
+
+/// whether monster em is below the game's rank for it in the running quest, for a Restricted Mode character
+fn held_back(em: u16) -> bool {
+    let lowest = if G_ONLY.contains(&em) { 2 } else if HIGH_UP.contains(&em) { 1 } else { return false; };
+    if quest_data() == 0 || !restricted::on() { return false; }
+    let tier: extern "C" fn(u32) -> u32 = unsafe { core::mem::transmute((main_() + 0x3a8d68) as usize) };
+    let rank = match tier(unsafe { ld32(main_() + QUEST_MGR) }) { 5 => 2, 3 => 1, _ => 0 };
+    rank < lowest
+}
+
+/// the monster of a carve table (its resource path …hagi_sN_emXXX_YY): YY << 8 | XXX
+unsafe fn carve_monster(table: u32) -> Option<u16> {
+    let mut path = [0u8; 0x40];
+    for (i, c) in path.iter_mut().enumerate() { *c = unsafe { ld8(table + 8 + i as u32) }; }
+    let at = path.windows(6).position(|w| w == b"hagi_s")?;
+    let p = path.get(at + 6..at + 16)?; // "N_emXXX_YY"
+    if &p[1..4] != b"_em" || p[7] != b'_' { return None; }
+    let number = |s: &[u8]| s.iter().try_fold(0u16, |n, &c| c.is_ascii_digit().then(|| n * 10 + (c - b'0') as u16));
+    Some(number(&p[8..10])? << 8 | number(&p[4..7])?)
+}
+
+static mut HELD_SAID: (u32, u16) = (0, 0); // (quest data, monster): said once
 
 #[forge::hook(offset = 0x39ad9c)]
 fn carve_load(table: u32, stream: u32) -> u32 {
     let ok = original!(table, stream);
     if ok & 0xff != 0 {
         unsafe {
+            let em = carve_monster(table);
+            let all = em.is_some_and(held_back);
             for k in 0..80 {
                 let a = table + 0x84 + 4 * k;
-                if ld16(a) == FIRST_AID { st16(a, FIRST_AID_PLUS); }
+                let item = ld16(a);
+                // (a list ends with ffff 0000, no item)
+                if item == FIRST_AID || all && item != 0 && ld16(a - 2) != 0xffff { st16(a, FIRST_AID_PLUS); }
+            }
+            if all && HELD_SAID != (quest_data(), em.unwrap_or(0)) {
+                HELD_SAID = (quest_data(), em.unwrap_or(0));
+                error!("restricted mode: monster {} is below its rank in this quest: First-aid Med+ carves", HELD_SAID.1);
             }
         }
     }
     ok
+}
+
+/// 0x3a3874(quest, em) -> the monster's break and capture rewards at the quest's rank, 0 = none (its one caller,
+/// 0x3829a0, checks). None for a Restricted Mode character's monster below its rank
+#[forge::hook(offset = 0x3a3874)]
+fn break_rewards(quest: u32, em: u32) -> u32 {
+    let found = original!(quest, em);
+    if found != 0 && held_back(em as u16) { return 0; }
+    found
 }
 
 struct CustomQuests;
@@ -1349,10 +1445,14 @@ impl forge::Plugin for CustomQuests {
         forge::install_hook!(m, counter_draw);
         forge::install_hook!(m, quest_lookup);
         forge::install_hook!(m, carve_load);
-        info!("Custom Quest 1.7 (build 48): Custom Quest tabs in the Hub, Arena quests, Surprise quests, Always Enraged, Campaigns, First-aid Med+ carves");
+        forge::install_hook!(m, break_rewards);
+        info!("Custom Quest 1.8 (build 61): Custom Quest tabs in the Hub, Arena quests, Surprise quests, Always Enraged, Campaigns, First-aid Med+ carves, Restricted Mode");
         campaign::load(); // first: its quests in custom quest slots are not custom quests
         find_installed();
         campaign::report();
+        restricted::load();
+        recents::install();
+        extras::install(); // after the list: what goes in depends on it
         Self
     }
 }
